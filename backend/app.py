@@ -9,6 +9,7 @@ Run:  uvicorn backend.app:app --reload
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -16,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import imported
+from . import history, imported
 
 ROOT = Path(__file__).resolve().parent.parent
 app = FastAPI(title="Takas Masası senkron")
@@ -45,6 +46,45 @@ def do_import(req: ImportReq):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- old seasons (read once)
+
+@app.get("/api/history/status")
+def history_status(league_id: str):
+    try:
+        return history.status(league_id)
+    except ValueError as e:
+        raise HTTPException(400, f"Geçersiz istek: {e}")
+
+
+class HistoryImportReq(BaseModel):
+    league_id: str
+    kind: str
+    data: dict
+
+
+@app.post("/api/history/import")
+def history_import(req: HistoryImportReq):
+    try:
+        history.merge(req.league_id, req.kind, req.data)
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, f"Geçersiz veri: {e}")
+    return {"ok": True}
+
+
+class DebugPage(BaseModel):
+    name: str
+    html: str
+
+
+@app.post("/api/history/debug")
+def history_debug(req: DebugPage):
+    try:
+        path = history.save_debug(req.name, req.html)
+    except ValueError as e:
+        raise HTTPException(400, f"Geçersiz istek: {e}")
+    return {"ok": True, "file": str(path.relative_to(imported.DATA_FILE.parent.parent))}
+
+
 # ---------------------------------------------------------------- league data, as the static site reads it
 
 @app.get("/data/league.json")
@@ -52,6 +92,17 @@ def league_file():
     if not imported.DATA_FILE.exists():
         raise HTTPException(404, "Henüz veri yok.")
     return FileResponse(imported.DATA_FILE, media_type="application/json", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/data/history/{name}")
+def history_file(name: str):
+    # only the index and season files (no path tricks)
+    if not re.fullmatch(r"(index|\d+)\.json", name):
+        raise HTTPException(404, "Dosya yok.")
+    path = history.history_dir() / name
+    if not path.is_file():
+        raise HTTPException(404, "Geçmiş sezon yok.")
+    return FileResponse(path, media_type="application/json", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/data/logos/{name}")

@@ -26,6 +26,7 @@ export function Injuries() {
 }
 
 function Body({ r, me }: { r: InjuryReport; me: string }) {
+  const old = store.season.archived;
   const totalMissed = r.teams.reduce((a, t) => a + t.missed, 0);
   const worstTeam = r.teams[0];
   const worstPlayer = r.players[0];
@@ -78,7 +79,7 @@ function Body({ r, me }: { r: InjuryReport; me: string }) {
 
       <Card title="Oyuncular: en çok maç kaçıranlar">
         <TableWrap>
-          <thead><tr><th class="l">Oyuncu</th><th class="l">Takım</th><th>IL gün</th><th>Kaçırılan maç</th><th>Kaybedilen değer</th><th>Şu an</th></tr></thead>
+          <thead><tr><th class="l">Oyuncu</th><th class="l">Takım</th><th>IL gün</th><th>Kaçırılan maç</th><th>Kaybedilen değer</th>{!old && <th>Şu an</th>}</tr></thead>
           <tbody>
             {byMissed.map((p) => (
               <tr key={p.key}>
@@ -86,7 +87,7 @@ function Body({ r, me }: { r: InjuryReport; me: string }) {
                 <td class="l">{p.team ? <TeamName team={p.team} plain /> : "–"}</td>
                 <td>{p.il || "–"}</td><td><b>{p.missed}</b></td>
                 <td><b class={p.lost > 0.05 ? "neg" : p.lost < -0.05 ? "pos" : ""}>{signedNum(p.lost)}</b></td>
-                <td class={p.status ? "neg" : "muted"}>{p.status || "sağlıklı"}</td>
+                {!old && <td class={p.status ? "neg" : "muted"}>{p.status || "sağlıklı"}</td>}
               </tr>
             ))}
           </tbody>
@@ -111,7 +112,9 @@ function Body({ r, me }: { r: InjuryReport; me: string }) {
           <b>Nasıl hesaplanıyor?</b> IL gün: oyuncu günlük kadroda IL (sakat listesi) yuvasındaydı. Kaçırılan maç: aktif kadroda olduğu, NBA takımının o gün maçı olduğu ama kutu skoru olmadığı günler.
           Bu, sakatlık dışındaki dinlenmeleri de içerir; yani üst sınırdır. Kaybedilen değer: kaçırılan maçların değeri (oyuncunun maç başı değeri eksi yedek seviyesi).
           Negatif değer, oyuncunun yerine koyulacak serbest oyuncudan zayıf olduğunu gösterir.
-          Gün bazında sakatlık durumu senkronda saklanmadığı için yalnızca "Şu an" sütunu güncel durumu verir.
+          {old
+            ? " Biten sezon: playoff hariç normal sezon günleri. Eski sayfalardaki sakatlık etiketi o günün değil bugünün durumunu gösterebildiği için sakat gün olarak yalnızca IL yuvası sayılır."
+            : ` IL gün, IL yuvası ve Yahoo'nun o gün "O" (oynamayacak) gösterdiği günleri sayar. "Şu an" sütunu oyuncunun bugünkü durumu.`}
         </p>
       </Card>
     </>

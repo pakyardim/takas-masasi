@@ -1,6 +1,10 @@
 // Runs inside a basketball.fantasysports.yahoo.com tab (injected by background.js).
 // It only reads (GET) pages you can already see while signed in, parses them,
 // and hands plain JSON back to the extension. It never clicks or submits anything.
+//
+// Every task takes `base`, the league's path on Yahoo: "/nba/56909" for the running season,
+// or whatever path an old season's page has (taken from the address of the open tab, so the
+// exact format of Yahoo's archive addresses does not matter here).
 (() => {
   // No "already injected" guard: re-injecting after an extension update must
   // replace the old functions in this tab.
@@ -30,6 +34,10 @@
   }
 
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  /** the league's numeric id: the last number of its path */
+  const lidOf = (base) => (base.match(/(\d+)\/?$/) || [])[1];
+  /** matches a link to one of the league's teams, ".../<lid>/<team>" (relative or absolute) */
+  const teamLink = (base) => new RegExp(`/${lidOf(base)}/(\\d+)$`);
 
   // ------------------------------------------------------------ table parsing
   const STAT_COLS = {
@@ -74,14 +82,35 @@
     return Number.isFinite(v) ? v : null;
   }
 
-  function parsePlayerCell(cell) {
-    const a = cell.querySelector("a[data-ys-playerid]");
+  // links next to a player's name that are not his name ("Video Forecast", "News", "Notes", ...)
+  const NOT_A_NAME = /^(video|forecast|video forecast|news|notes?|player notes?|no new player notes|new player note|add|drop|trade|watch|-)$/i;
+  const playerIdOf = (a) => a.dataset?.ysPlayerid || (a.getAttribute("href")?.match(/\/players\/(\d+)(?:[/?#]|$)/) || [])[1] || null;
+
+  /** The link with the player's name: an id (data attribute or ".../players/<id>" address) and a
+   *  name as text. Old seasons' pages put the id attribute only on a "Video Forecast" link. */
+  function playerLink(scope) {
+    const links = [...scope.querySelectorAll("a[data-ys-playerid], a[href*='/players/']")]
+      .filter((a) => playerIdOf(a) && clean(a.innerText) && !NOT_A_NAME.test(clean(a.innerText)));
+    return links.find((a) => a.classList.contains("name")) || links[0] || null;
+  }
+
+  // "UTA - PG,SG"
+  const TEAM_POS = /^([A-Za-z]{2,4}) - ((?:PG|SG|G|SF|PF|F|C|Util|UTIL|IL|NA)(?:, ?(?:PG|SG|G|SF|PF|F|C|Util|UTIL|IL|NA))*)$/;
+  function teamPosIn(scope) {
+    // the injury tag also uses .Fz-xxs, so match the "TEAM - POS" form
+    const quick = [...scope.querySelectorAll(".Fz-xxs")].map((e) => clean(e.innerText)).find((t) => TEAM_POS.test(t));
+    if (quick) return quick;
+    return [...scope.querySelectorAll("span, div, em, small, p")].map((e) => clean(e.innerText)).find((t) => TEAM_POS.test(t)) || "";
+  }
+
+  /** A player from his table cell; `row` is searched too when the cell lacks the name or team. */
+  function parsePlayerCell(cell, row) {
+    const a = playerLink(cell) || (row && playerLink(row));
     if (!a) return null;
-    // "UTA - PG,SG" (the injury tag also uses .Fz-xxs, so match on the " - ")
-    const teamPos = [...cell.querySelectorAll(".Fz-xxs")].map((e) => clean(e.innerText)).find((t) => / - /.test(t)) || "";
+    const teamPos = teamPosIn(cell) || (row ? teamPosIn(row) : "");
     const [nba_team, pos] = teamPos.split(" - ");
     return {
-      id: a.dataset.ysPlayerid,
+      id: playerIdOf(a),
       name: clean(a.innerText),
       nba_team: clean(nba_team),
       positions: (pos || "").split(",").map(clean).filter(Boolean),
@@ -100,7 +129,7 @@
         if (row === h.row) { after = true; continue; }
         if (!after) continue;
         const pc = cellAt(row, h.map.player);
-        const player = pc && parsePlayerCell(pc);
+        const player = pc && parsePlayerCell(pc, row);
         if (!player) continue;
         const slot = row.querySelector("[data-pos]")?.dataset.pos || clean(cellAt(row, h.map.pos ?? 0)?.innerText) || "BN";
         const line = {};
@@ -125,27 +154,34 @@
   }
 
   // ------------------------------------------------------------ pages
-  async function settings(lid) {
-    const doc = await get(`/nba/${lid}/settings`);
+  async function settings(base) {
+    const doc = await get(`${base}/settings`);
     const kv = {};
     doc.querySelectorAll("table tr").forEach((tr) => {
       if (tr.cells.length >= 2) kv[clean(tr.cells[0].innerText).replace(/:$/, "")] = clean(tr.cells[1].innerText);
     });
     const cats = [...(kv["Players Stat Categories"] || "").matchAll(/\(([^)]+)\)/g)].map((m) => m[1]);
+    // e.g. "Playoffs: Week 21, 22 and 23 (6 teams)" -> [21, 22, 23]
+    // only the numbers after "Week": "6 teams, Week 21, 22 and 23" must not read as week 6
+    const po = Object.entries(kv).find(([k, v]) => /playoff/i.test(k) && /Weeks?\s+\d+/i.test(v));
+    const tail = po ? po[1].slice(po[1].search(/Weeks?\s+\d/i)).split(/[(;]|teams?/i)[0] : "";
+    const playoff_weeks = [...tail.matchAll(/\d+/g)].map((m) => +m[0]).filter((w) => w > 0 && w < 40);
     return {
       name: kv["League Name"],
       scoring_type: kv["Scoring Type"],
       roster_positions: (kv["Roster Positions"] || "").split(",").map(clean),
       categories: cats,
+      playoff_weeks,
     };
   }
 
-  async function teams(lid) {
-    const doc = await get(`/nba/${lid}/teams`);
+  async function teams(base) {
+    const doc = await get(`${base}/teams`);
+    const re = teamLink(base);
     const seen = {}, logos = {};
     let my = null;
     doc.querySelectorAll("a").forEach((a) => {
-      const m = (a.getAttribute("href") || "").match(new RegExp(`/nba/${lid}/(\\d+)$`));
+      const m = (a.getAttribute("href") || "").match(re);
       if (!m) return;
       const img = a.querySelector("img");
       if (img?.getAttribute("src")) logos[m[1]] = logos[m[1]] || img.getAttribute("src");   // team picture (URL only)
@@ -154,30 +190,63 @@
       if (t === "My Team") { my = m[1]; return; }
       seen[m[1]] = seen[m[1]] || t;
     });
-    return { teams: Object.entries(seen).map(([id, name]) => ({ id, name, logo: logos[id] || null })), my_team: my };
+    const managers = teamManagers(doc, re);
+    return { teams: Object.entries(seen).map(([id, name]) => ({ id, name, logo: logos[id] || null, ...(managers[id] ? { manager: managers[id] } : {}) })), my_team: my };
   }
 
-  async function weekInfo(lid, week, myTeam) {
-    const home = await get(`/nba/${lid}?matchup_week=${week}&module=matchups&lhst=matchups`);
-    const pairs = [...new Set([...home.querySelectorAll('a[href*="matchup?week="]')].map((a) => a.getAttribute("href")))]
+  /** team id -> manager nickname, from a "Manager" column (or a profile link in the team's row).
+   *  Used to follow the same person across seasons; empty if the page has neither. */
+  function teamManagers(doc, re) {
+    const out = {};
+    const tidOf = (row) => {
+      for (const a of row.querySelectorAll("a")) {
+        const m = (a.getAttribute("href") || "").match(re);
+        if (m && clean(a.innerText)) return m[1];
+      }
+      return null;
+    };
+    // "Osman SerhatCommissioner": the commissioner badge is glued to the name
+    const strip = (s) => clean(s).replace(/\s*\((you|sen)\)\s*$/i, "").replace(/\s*(co-?)?commissioner\s*$/i, "").trim();
+    for (const table of doc.querySelectorAll("table")) {
+      const hdr = [...table.rows].find((r) => [...r.cells].some((c) => /^Managers?$/i.test(clean(c.innerText))));
+      let col = -1, x = 0;
+      if (hdr) for (const c of hdr.cells) { if (/^Managers?$/i.test(clean(c.innerText))) col = x; x += c.colSpan || 1; }
+      for (const row of table.rows) {
+        if (row === hdr) continue;
+        const tid = tidOf(row);
+        if (!tid || out[tid]) continue;
+        let name = col >= 0 ? strip(cellAt(row, col)?.innerText) : "";
+        if (!name) name = strip([...row.querySelectorAll('a[href*="profile"]')].map((a) => a.innerText).find((t) => clean(t)));
+        if (name) out[tid] = name;
+      }
+    }
+    return out;
+  }
+
+  async function weekInfo(base, week, myTeam) {
+    const home = await get(`${base}?matchup_week=${week}&module=matchups&lhst=matchups`);
+    const pairs = dedupePairs([...new Set([...home.querySelectorAll('a[href*="matchup?week="]')].map((a) => a.getAttribute("href")))]
       .map((h) => new URL(h, location.origin))
       .filter((u) => u.searchParams.get("week") == week)
       .map((u) => [u.searchParams.get("mid1"), u.searchParams.get("mid2")])
-      .filter(([a, b]) => a && b);
-    const m = await get(`/nba/${lid}/matchup?week=${week}&mid1=${myTeam}`);
+      .filter(([a, b]) => a && b));
+    // the week's days are read from one matchup page: my team's if it plays, else any team that does
+    const ref = pairs.some((p) => p.includes(myTeam)) ? myTeam : pairs[0]?.[0] ?? myTeam;
+    if (!ref) return { week, pairs, dates: [] };
+    const m = await get(`${base}/matchup?week=${week}&mid1=${ref}`);
     const dates = [...new Set([...m.querySelectorAll("a, option")]
       .map((a) => a.getAttribute("href") || a.value || "")
       .map((h) => (h.match(/[?&]week=(\d+)&date=(\d{4}-\d{2}-\d{2})/) || []))
       .filter((x) => x[1] == week).map((x) => x[2]))].sort();
-    return { week, pairs: dedupePairs(pairs), dates };
+    return { week, pairs, dates };
   }
   function dedupePairs(pairs) {
     const seen = new Set();
     return pairs.filter(([a, b]) => { const k = [a, b].sort().join("-"); if (seen.has(k)) return false; seen.add(k); return true; });
   }
 
-  async function officialTotals(lid, week, a, b) {
-    const doc = await get(`/nba/${lid}/matchup?week=${week}&mid1=${a}&mid2=${b}`);
+  async function officialTotals(base, week, a, b) {
+    const doc = await get(`${base}/matchup?week=${week}&mid1=${a}&mid2=${b}`);
     for (const table of doc.querySelectorAll("table")) {
       const hdr = table.rows[0];
       if (!hdr || clean(hdr.cells[0]?.innerText) !== "Team") continue;
@@ -199,36 +268,39 @@
   // ------------------------------------------------------------ public tasks
   // Each task reads at most a few pages; background.js calls them one by one.
 
-  async function leagueInfo(lid) {
-    const s = await settings(lid);
-    const t = await teams(lid);
-    const home = await get(`/nba/${lid}`);
+  /** League basics. `yearHint`: the season year when the page address names one (old seasons).
+   *  `season` is null when neither the page nor the hint tells the year. */
+  async function leagueInfo(base, yearHint) {
+    const s = await settings(base);
+    const t = await teams(base);
+    const home = await get(base);
     const cur = Math.max(1, ...[...home.querySelectorAll('a[href*="matchup?week="]')]
       .map((a) => +(a.getAttribute("href").match(/week=(\d+)/) || [])[1] || 0));
     const seasonView = [...home.querySelectorAll("a, option")]
       .map((a) => (a.getAttribute("href") || a.value || "").match(/stat2=AS_(\d{4})/)).find(Boolean);
+    const year = seasonView ? +seasonView[1] : yearHint ? +yearHint : null;
     const now = new Date();
-    const season_view = seasonView ? `AS_${seasonView[1]}` : `AS_${now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1}`;
-    return { league_id: lid, ...s, ...t, current_week: cur, season_view };
+    const season_view = year ? `AS_${year}` : `AS_${now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1}`;
+    return { league_id: lidOf(base), ...s, ...t, current_week: cur, season_view, season: year };
   }
 
   /** One team's roster with per-game averages for a stat view (AS_2026, AL30, AL14, AL7). */
-  async function teamAverages(lid, tid, view) {
-    const doc = await get(`/nba/${lid}/${tid}?stat1=AS&stat2=${view}`);
+  async function teamAverages(base, tid, view) {
+    const doc = await get(`${base}/${tid}?stat1=AS&stat2=${view}`);
     return parseRosterTable(doc).map((r) => ({ player: r.player, line: r.line }));
   }
 
-  async function weekMeta(lid, w, myTeam) {
-    return weekInfo(lid, w, myTeam);
+  async function weekMeta(base, w, myTeam) {
+    return weekInfo(base, w, myTeam);
   }
 
-  async function matchupTotals(lid, w, a, b) {
-    return (await officialTotals(lid, w, a, b)) || {};
+  async function matchupTotals(base, w, a, b) {
+    return (await officialTotals(base, w, a, b)) || {};
   }
 
   /** One team's lineup + box scores for one date. */
-  async function teamDay(lid, d, tid) {
-    const doc = await get(`/nba/${lid}/${tid}?date=${d}`);
+  async function teamDay(base, d, tid) {
+    const doc = await get(`${base}/${tid}?date=${d}`);
     return parseRosterTable(doc).map((r) => ({
       player: r.player,
       slot: r.slot,
@@ -238,15 +310,15 @@
   }
 
   /** Draft results: [{round, pick, overall, player, team_name}] */
-  async function draft(lid) {
-    const doc = await get(`/nba/${lid}/draftresults`);
+  async function draft(base) {
+    const doc = await get(`${base}/draftresults`);
     const picks = [];
     for (const table of doc.querySelectorAll("table")) {
       const m = clean(table.rows[0]?.innerText).match(/^Round (\d+)/);
       if (!m) continue;
       for (const row of [...table.rows].slice(1)) {
-        const a = row.querySelector('a[href*="/players/"]');
-        const id = a && (a.getAttribute("href").match(/\/players\/(\d+)/) || [])[1];
+        const a = playerLink(row);
+        const id = a && playerIdOf(a);
         if (!id) continue;
         const tp = clean(row.cells[1]?.querySelector("span")?.innerText).replace(/^\(|\)$/g, "");
         const [nba_team, pos] = tp.split(" - ");
@@ -264,22 +336,26 @@
 
   /** One page (25 rows) of the transaction log, newest first.
    *  -> {rows: [{ts, team, moves: [{player, action: add|drop|trade, source}]}], more} */
-  async function transactions(lid, offset) {
-    const doc = await get(`/nba/${lid}/transactions?transactionsfilter=all&count=${offset}`);
+  async function transactions(base, offset) {
+    const doc = await get(`${base}/transactions?transactionsfilter=all&count=${offset}`);
+    const re = new RegExp(`/${lidOf(base)}/\\d+$`);
     const table = doc.querySelector("table.Tst-transaction-table") ||
       [...doc.querySelectorAll("table")].find((t) => t.querySelector('a[href*="/players/"]'));
     const rows = [];
     for (const tr of table ? table.rows : []) {
       const text = clean(tr.innerText);
-      const ts = (text.match(/[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [ap]m/) || [])[0];
-      const teamHref = [...tr.querySelectorAll("a")].map((a) => a.getAttribute("href") || "")
-        .find((h) => new RegExp(`/nba/${lid}/\\d+$`).test(h));
+      // "Nov 17, 3:47 am"; old seasons may print the year instead of the time ("Nov 17, 2025")
+      const ts = (text.match(/[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [ap]m/) || text.match(/[A-Z][a-z]{2} \d{1,2}, 20\d{2}/) || [])[0];
+      const teamHref = [...tr.querySelectorAll("a")].map((a) => a.getAttribute("href") || "").find((h) => re.test(h));
       if (!ts || !teamHref) continue;
       const isTrade = /Traded to/.test(text);
       const moves = [];
+      const seen = new Set();
       for (const a of tr.querySelectorAll('a[href*="/players/"]')) {
         const id = (a.getAttribute("href").match(/\/players\/(\d+)$/) || [])[1];
         if (!id) continue;                                   // skips the ".../news" note links
+        if (seen.has(id) || !clean(a.innerText) || NOT_A_NAME.test(clean(a.innerText))) continue;   // "Video Forecast" etc.
+        seen.add(id);
         const box = a.closest("div, p") || a.parentElement;
         const src = clean(box.querySelector("h6")?.innerText);
         const tp = clean(box.querySelector("span")?.innerText);
@@ -297,15 +373,15 @@
 
   /** One page (25 players) of the league-wide player list, best current rank first,
    *  with season per-game averages. Used to value free agents and dropped draft picks. */
-  async function playerPool(lid, view, offset) {
-    const doc = await get(`/nba/${lid}/players?status=ALL&pos=P&cut_type=33&stat1=S_${view}&myteam=0&sort=AR&sdir=1&count=${offset}`);
+  async function playerPool(base, view, offset) {
+    const doc = await get(`${base}/players?status=ALL&pos=P&cut_type=33&stat1=S_${view}&myteam=0&sort=AR&sdir=1&count=${offset}`);
     return parseRosterTable(doc).map((r) => ({ player: r.player, line: r.line }));
   }
 
   /** One team's "Opponents" view: the next 14 days of NBA games for every roster player,
    *  plus today's lineup slot. -> {dates: ["11/16", ...], rows: [{player, slot, games: [bool]}]} */
-  async function teamSchedule(lid, tid) {
-    const doc = await get(`/nba/${lid}/${tid}?stat1=O`);
+  async function teamSchedule(base, tid) {
+    const doc = await get(`${base}/${tid}?stat1=O`);
     for (const table of doc.querySelectorAll("table")) {
       const h = headerMap(table);
       if (!h || h.map.player == null) continue;
@@ -323,7 +399,7 @@
         if (row === h.row) { after = true; continue; }
         if (!after) continue;
         const pc = cellAt(row, h.map.player);
-        const player = pc && parsePlayerCell(pc);
+        const player = pc && parsePlayerCell(pc, row);
         if (!player) continue;
         const slot = row.querySelector("[data-pos]")?.dataset.pos || clean(cellAt(row, h.map.pos ?? 0)?.innerText) || "BN";
         rows.push({ player, slot: slot === "Util" ? "UTIL" : slot,
@@ -334,5 +410,32 @@
     return { dates: [], rows: [] };
   }
 
-  window.__takas = { leagueInfo, teamAverages, weekMeta, matchupTotals, teamDay, draft, transactions, playerPool, teamSchedule, parseRosterTable, get };
+  /** Yahoo's standings page: [{team, rank, record?}] in the order Yahoo lists them.
+   *  For a finished season this is the final table as Yahoo shows it. */
+  async function standings(base) {
+    const doc = await get(`${base}/standings`);
+    const re = teamLink(base);
+    for (const table of doc.querySelectorAll("table")) {
+      const rows = [];
+      for (const tr of table.rows) {
+        const a = [...tr.querySelectorAll("a")].find((x) => re.test(x.getAttribute("href") || "") && clean(x.innerText));
+        if (!a) continue;
+        const team = a.getAttribute("href").match(re)[1];
+        const rank = parseInt(clean(tr.cells[0]?.innerText), 10);
+        if (!Number.isFinite(rank) || rows.some((r) => r.team === team)) continue;
+        const rec = clean(tr.innerText).match(/\b(\d+)-(\d+)-(\d+)\b/);
+        rows.push({ team, rank, ...(rec ? { record: [+rec[1], +rec[2], +rec[3]] } : {}) });
+      }
+      if (rows.length >= 2) return rows;
+    }
+    return [];
+  }
+
+  /** A page's HTML, kept by the app when a page could not be understood (data/debug/). */
+  async function rawPage(path) {
+    const doc = await get(path);
+    return "<!doctype html>\n" + doc.documentElement.outerHTML;
+  }
+
+  window.__takas = { rawPage, leagueInfo, teamAverages, weekMeta, matchupTotals, teamDay, draft, transactions, playerPool, teamSchedule, standings, parseRosterTable, get };
 })();

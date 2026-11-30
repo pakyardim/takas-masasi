@@ -28,9 +28,11 @@
 
   <label style="display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" id="force" style="width:auto"> Her şeyi baştan oku (sakatlık durumları ve geçen sezon için)</label>
   <button id="sync">Senkronize et</button>
+  <button id="history" class="secondary">Geçmiş sezonu oku</button>
   <button id="cancel" class="secondary" hidden>Durdur</button>
   <button id="open" class="secondary">Uygulamayı aç</button>
   <div class="muted" style="margin-top:8px">Yalnızca eksik olan okunur: bitmiş haftalar ve kayıtlı günler atlanır, kadrolar 6 saatte bir yenilenir. Bu pencereyi kapatabilirsin; Yahoo sekmesini kapatma.</div>
+  <div class="muted" style="margin-top:6px"><b>Geçmiş sezon:</b> Yahoo'da eski sezonun lig sayfasını aç (sezon seçici ya da lig geçmişi), sonra "Geçmiş sezonu oku". Her sezon bir kez okunur (30–60 dk); yarıda kalırsa kaldığı yerden devam eder. Eksik okunmuş kısımlar tekrar basınca kendiliğinden yeniden okunur.</div>
   <div id="status"></div>
 
   <script src="popup.js"></script>

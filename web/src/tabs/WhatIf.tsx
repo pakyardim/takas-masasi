@@ -10,7 +10,9 @@ import { Empty, ErrorBox, PageHead, PlayerLabel, TableWrap, TeamLogo, TeamName, 
 export function WhatIf() {
   const lg = store.league;
   const cur = lg.current_week;
-  const [week, setWeek] = useState(cur > lg.weeks[0].week ? cur - 1 : cur);
+  const listed = lg.weeks.map((w) => w.week);
+  // the last finished week; an old season lists only its regular-season weeks
+  const [week, setWeek] = useState(listed.includes(cur) ? (cur > listed[0] ? cur - 1 : cur) : listed[listed.length - 1]);
   const [team, setTeam] = useState(lg.my_team);
   const [oppReq, setOppReq] = useState<string | null>(null);      // null = the real opponent
   const [wk, setWk] = useState<WeekData | null>(null);

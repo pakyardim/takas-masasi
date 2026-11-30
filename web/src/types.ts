@@ -89,7 +89,22 @@ export interface StandingsTeam {
   roto: { points: number; rank: number; cats: Record<string, { value: number | null; points: number; rank: number }> };
   points: { total: number; rank: number; record: Rec; record_rank: number };
 }
-export interface Standings { available: boolean; teams: StandingsTeam[]; n: number; weeks_done: number[]; last_day: string; point_values: Record<string, number> }
+export interface Standings {
+  available: boolean; teams: StandingsTeam[]; n: number; weeks_done: number[]; last_day: string; point_values: Record<string, number>;
+  /** old seasons: Yahoo's own standings page (its final table) */
+  yahoo?: Record<string, { rank: number; record?: Rec }>;
+}
+
+/** Everyone against everyone: the row team's record against the column team, had they met every
+ *  week (weeks won-lost-tied and categories won-lost-tied). */
+export interface VsCell { weeks: Rec; cats: Rec }
+export interface AllPlayRow { team: string; name: string; cats: Rec; weeks: Rec; pct: number; week_pct: number; rank: number }
+export interface Versus {
+  available: boolean; weeks: number[]; teams: AllPlayRow[];
+  vs: Record<string, Record<string, VsCell>>;
+  /** per week: row team's category score against the column team */
+  byWeek: Record<number, Record<string, Record<string, Score>>>;
+}
 
 // ---- draft / transfers
 export interface DraftPick {

@@ -50,14 +50,19 @@ export function Trade() {
 
   return (
     <section>
-      <PageHead title="Takas Analizi" sub="Oyunculara tıklayarak iki tarafın paketini oluştur. Sonuç otomatik hesaplanır." />
+      <PageHead title="Takas Analizi" sub={store.season.archived
+        ? `${store.season.label}: sezon sonu kadroları ve sezon ortalamalarıyla. Oyunculara tıklayarak iki tarafın paketini oluştur.`
+        : "Oyunculara tıklayarak iki tarafın paketini oluştur. Sonuç otomatik hesaplanır."} />
       <div class="toolbar">
         <label>İstatistik dönemi
           <select value={period} onChange={(e) => setPeriod(e.currentTarget.value)}>
             <option value="season">Sezon ortalaması</option>
-            <option value="last30">Son 30 gün</option>
-            <option value="last14">Son 14 gün</option>
-            <option value="last7">Son 7 gün</option>
+            {/* an old season has only its season averages */}
+            {!store.season.archived && <>
+              <option value="last30">Son 30 gün</option>
+              <option value="last14">Son 14 gün</option>
+              <option value="last7">Son 7 gün</option>
+            </>}
           </select>
         </label>
       </div>

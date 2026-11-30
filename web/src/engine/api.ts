@@ -9,7 +9,7 @@ import {
   type EngineEdit, type ExtraStats, type Week,
 } from "./core";
 import type { LeagueData } from "./data";
-import { luck, positionHistory, power, standings, todayET } from "./rankings";
+import { luck, positionHistory, power, standings, todayET, versus } from "./rankings";
 import { injuries } from "./injuries";
 import { playerProfile, teamProfile, type Reports } from "./profiles";
 
@@ -201,6 +201,7 @@ export class LocalApi {
   moves(): MovesReport { return this.memo("moves", () => movesReport(this.data)); }
   power(): Power { return this.memo("power", () => power(this.data)); }
   standings(): Standings { return this.memo("standings", () => standings(this.data)); }
+  versus() { return this.memo("versus", () => versus(this.data)); }
   luck() { return this.memo("luck", () => luck(this.data)); }
   injuries() { return this.memo("injuries", () => injuries(this.data)); }
 
@@ -210,7 +211,7 @@ export class LocalApi {
     const safe = <T>(fn: () => T): T | null => { try { return fn(); } catch { return null; } };
     return {
       draft: () => safe(() => this.draft()), moves: () => safe(() => this.moves()), injuries: () => safe(() => this.injuries()),
-      power: () => safe(() => this.power()), standings: () => safe(() => this.standings()), luck: () => safe(() => this.luck()),
+      power: () => (this.data.archived ? null : safe(() => this.power())), standings: () => safe(() => this.standings()), luck: () => safe(() => this.luck()),
       allplay: (t) => safe(() => this.memo(`allplay:${t}`, () => this.allplay(t))),
       positions: () => safe(() => this.memo("positions", () => positionHistory(this.data))),
     };
@@ -234,6 +235,7 @@ export class LocalApi {
     if (p === "/api/moves") return this.moves();
     if (p === "/api/power") return this.power();
     if (p === "/api/standings") return this.standings();
+    if (p === "/api/versus") return this.versus();
     if (p === "/api/luck") return this.luck();
     if (p === "/api/injuries") return this.injuries();
     if (p === "/api/player") return this.player(q.get("key") ?? "");

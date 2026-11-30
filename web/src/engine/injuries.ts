@@ -9,7 +9,8 @@
 //                 using his season value per game.
 // The NBA team's game days are inferred: a team played on a day if one of our players with that
 // NBA team has a stat line that day. Teams with no player in our data that day count as off.
-// Day-by-day injury status is not stored by the sync, so only the current status is shown.
+// Old seasons store the NBA team shown on each day (players change teams during a season); the
+// running season uses the player's current team.
 
 import { INACTIVE_SLOTS, playerZ } from "./core";
 import type { LeagueData } from "./data";
@@ -50,6 +51,7 @@ export function injuries(data: LeagueData): InjuryReport {
   const weekOf: Record<string, number> = {};
   for (const [w, info] of Object.entries(store.weeks)) for (const d of info.dates ?? []) weekOf[d] = +w;
   const nbaOf = (pid: string) => store.players[pid]?.nba_team ?? "";
+  const nbaOn = (r: { player: string; nba?: string }) => r.nba ?? nbaOf(r.player);
   // last season's value per game, on this season's yardstick (same z model)
   const prevZ: Record<string, number> = {};
   for (const [k, avg] of Object.entries(data.prevAverages())) if (avg.GP) prevZ[k] = playerZ(avg, v.league, v.model).TOTAL;
@@ -65,7 +67,7 @@ export function injuries(data: LeagueData): InjuryReport {
     const teamsToday = store.days[d];
     // NBA teams that played today: any of our players with that NBA team has a stat line
     const played = new Set<string>();
-    for (const rows of Object.values(teamsToday)) for (const r of rows) if (r.line && Object.keys(r.line).length) played.add(nbaOf(r.player));
+    for (const rows of Object.values(teamsToday)) for (const r of rows) if (r.line && Object.keys(r.line).length && nbaOn(r)) played.add(nbaOn(r));
     const w = weekOf[d] ?? 0;
     for (const [team, rows] of Object.entries(teamsToday)) {
       for (const r of rows) {
@@ -79,7 +81,8 @@ export function injuries(data: LeagueData): InjuryReport {
         }
         if (inIL || INACTIVE_SLOTS.has(r.slot)) continue;
         const didPlay = !!r.line && Object.keys(r.line).length > 0;
-        if (didPlay || !played.has(nbaOf(pid))) continue;
+        // unknown NBA team: whether he had a game that day cannot be told
+        if (didPlay || !nbaOn(r) || !played.has(nbaOn(r))) continue;
         const lost = perGame(pid);
         add(bucket(teamTotals, team), w, "missed", 1);
         add(bucket(teamTotals, team), w, "lost", lost);

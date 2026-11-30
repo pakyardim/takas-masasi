@@ -20,6 +20,8 @@ export interface PSection {
 export interface PTile { k: string; v: string; s?: string; tone?: "good" | "bad" | "plain" }
 export interface PosterSpec {
   title: string; subtitle: string; footer: string; width?: number;
+  /** league name in the header (default: the running season's league) */
+  league?: string;
   /** team key: its picture goes into the header */
   logo?: string | null;
   tiles?: PTile[]; bullets?: { heading: string; items: string[] }; sections: PSection[];
@@ -48,7 +50,7 @@ export function drawPoster(spec: PosterSpec, logos: Logos = {}): HTMLCanvasEleme
   ctx.scale(2, 2);
   ctx.textBaseline = "middle";
   ctx.fillStyle = C.white; ctx.fillRect(0, 0, W, H);
-  header(ctx, W, HEAD_H, store.league.name, spec.title, spec.subtitle, spec.logo ? logos[spec.logo] : undefined);
+  header(ctx, W, HEAD_H, spec.league ?? store.league.name, spec.title, spec.subtitle, spec.logo ? logos[spec.logo] : undefined);
   let y = HEAD_H + 28;
 
   // ---- tiles

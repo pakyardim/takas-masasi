@@ -1,17 +1,16 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { api, catByKey, dayLong, fmt, num, rec, store } from "../store";
-import type { Standings as StandingsData, StandingsTeam } from "../types";
+import type { Standings as StandingsData, StandingsTeam, Versus } from "../types";
 import { PosterButton } from "../PosterButton";
 import { standingsPoster } from "../posters";
 import { Card, Empty, ErrorBox, PageHead, RankPill, TableWrap, TeamName, useLoad } from "../ui";
+import { AllSeasonsCard } from "./AllSeasons";
+import { VersusCard } from "./Versus";
 
-type SortKey = "h2h" | "one_win" | "roto" | "points";
-const RANK: Record<SortKey, (t: StandingsTeam) => number> = {
-  h2h: (t) => t.h2h.rank, one_win: (t) => t.one_win.rank, roto: (t) => t.roto.rank, points: (t) => t.points.rank,
-};
+type SortKey = "yahoo" | "h2h" | "one_win" | "roto" | "points";
 const LABEL: Record<SortKey, string> = {
-  h2h: "H2H Kategori (gerçek)", one_win: "H2H Tek Galibiyet", roto: "Rotisserie", points: "Puan ligi",
+  yahoo: "Yahoo sırası", h2h: "H2H Kategori (gerçek)", one_win: "H2H Tek Galibiyet", roto: "Rotisserie", points: "Puan ligi",
 };
 
 /** How many places better (▲) or worse (▼) than in the league's real format. */
@@ -22,25 +21,32 @@ function Delta({ rank, base }: { rank: number; base: number }) {
 
 export function Standings() {
   const { data: r, error } = useLoad(() => api<StandingsData>("/api/standings"));
-  const [sort, setSort] = useState<SortKey>("h2h");
+  const { data: vs } = useLoad(() => api<Versus>("/api/versus"));
+  const [sortReq, setSort] = useState<SortKey | null>(null);
   const me = store.league.my_team;
-  if (error) return <Shell><ErrorBox msg={error} /></Shell>;
+  if (error) return <Shell><ErrorBox msg={error} /><AllSeasonsCard /></Shell>;
   if (!r) return <Shell><Empty>Yükleniyor…</Empty></Shell>;
-  if (!r.available) return <Shell><Empty>Bu görünüm yalnızca senkronize edilmiş kategori liglerinde çalışır.</Empty></Shell>;
+  if (!r.available) return <Shell><Empty>Bu görünüm yalnızca senkronize edilmiş kategori liglerinde çalışır.</Empty><AllSeasonsCard /></Shell>;
 
+  const yahoo = r.yahoo;
+  const sort: SortKey = sortReq ?? (yahoo ? "yahoo" : "h2h");
+  const RANK: Record<SortKey, (t: StandingsTeam) => number> = {
+    yahoo: (t) => yahoo?.[t.team]?.rank ?? 99, h2h: (t) => t.h2h.rank, one_win: (t) => t.one_win.rank, roto: (t) => t.roto.rank, points: (t) => t.points.rank,
+  };
+  const keys = (Object.keys(LABEL) as SortKey[]).filter((k) => k !== "yahoo" || yahoo);
   const teams = [...r.teams].sort((a, b) => RANK[sort](a) - RANK[sort](b) || a.h2h.rank - b.h2h.rank);
   const cats = store.league.categories;
   const shade = (p: number) => `rgba(0, 99, 235, ${(0.04 + (0.26 * (p - 1)) / Math.max(1, r.n - 1)).toFixed(3)})`;
   const pv = Object.entries(r.point_values).map(([k, v]) => `${catByKey(k)?.label || k} ${v > 0 ? "+" : ""}${v}`).join(", ");
 
   return (
-    <Shell action={<PosterButton name="puan-durumu" make={() => standingsPoster(r, teams)} />}>
+    <Shell action={<PosterButton name="puan-durumu" make={() => standingsPoster(r, teams, vs)} />}>
       <Card title="Dört formatta sıralama">
         <TableWrap>
           <thead>
             <tr>
               <th class="l">Takım</th>
-              {(Object.keys(LABEL) as SortKey[]).map((k) => (
+              {keys.map((k) => (
                 <th key={k} class={`sortable ${sort === k ? "sorted" : ""}`} onClick={() => setSort(k)}>{LABEL[k]}{sort === k ? " ▾" : ""}</th>
               ))}
             </tr>
@@ -49,6 +55,7 @@ export function Standings() {
             {teams.map((t) => (
               <tr key={t.team} class={t.team === me ? "me" : ""}>
                 <td class="l"><TeamName team={t.team} /></td>
+                {yahoo && <td>{yahoo[t.team] ? <RankPill n={yahoo[t.team].rank} /> : "–"}</td>}
                 <td><RankPill n={t.h2h.rank} /> {rec(t.h2h.record)}</td>
                 <td><RankPill n={t.one_win.rank} /> {rec(t.one_win.record)}<Delta rank={t.one_win.rank} base={t.h2h.rank} /></td>
                 <td><RankPill n={t.roto.rank} /> {num(t.roto.points, 1)} p<Delta rank={t.roto.rank} base={t.h2h.rank} /></td>
@@ -57,8 +64,15 @@ export function Standings() {
             ))}
           </tbody>
         </TableWrap>
-        <p class="muted small note">Başlığa tıklayarak o formata göre sırala. ▲▼: gerçek formata (H2H Kategori) göre kaç sıra yukarıda ya da aşağıda. Maç rekorları tamamlanmış {r.weeks_done.length} haftadan; sezon toplamları (rotisserie, puan) {dayLong(r.last_day)} gününe kadar.</p>
+        <p class="muted small note">
+          Başlığa tıklayarak o formata göre sırala. ▲▼: gerçek formata (H2H Kategori) göre kaç sıra yukarıda ya da aşağıda.
+          {store.season.archived
+            ? ` Biten sezon: rekorlar ve sezon toplamları playoff hariç ${r.weeks_done.length} normal sezon haftasından, Yahoo'nun resmi haftalık toplamlarıyla.${yahoo ? " Yahoo sırası: Yahoo'nun bu sezon için gösterdiği puan durumu (playoff sonuçları dahil)." : ""}`
+            : ` Maç rekorları tamamlanmış ${r.weeks_done.length} haftadan; sezon toplamları (rotisserie, puan) ${dayLong(r.last_day)} gününe kadar.`}
+        </p>
       </Card>
+
+      {vs?.available && <VersusCard v={vs} />}
 
       <Card title="Rotisserie ayrıntısı">
         <TableWrap>
@@ -88,6 +102,8 @@ export function Standings() {
           Not: istatistikler ligin gerçekte oynandığı dizilişlerden gelir. Başka bir formatta menajerler farklı kadro kurar ve farklı oynatırdı; Yahoo'nun rotisserie'deki pozisyon başına maç sınırı da uygulanmadı.
         </p>
       </Card>
+
+      <AllSeasonsCard />
     </Shell>
   );
 }

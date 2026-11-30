@@ -6,7 +6,7 @@
 //   30%  roster: summed z-score of the best healthy players today
 // "Luck" is the real category win rate minus the all-play rate.
 
-import type { Power, Score, Standings, StandingsTeam, StatLine } from "../types";
+import type { Power, Score, Standings, StandingsTeam, StatLine, Versus, AllPlayRow } from "../types";
 import { addLines, buildZModel, categoryValues, fantasyPoints, headToHead, playerZ, teamWeekTotals, type EngineLeague } from "./core";
 import type { LeagueData } from "./data";
 
@@ -63,16 +63,35 @@ class Context {
       .map((e) => e.player);
   }
 
+  /** Finished regular-season weeks with every day stored (playoff weeks are left out once the
+   *  league settings name them: they are not part of the season's records). */
   completedWeeks(): number[] {
+    // an old season: every regular-season week with Yahoo's totals (or all of its days)
+    if (this.data.archived) {
+      return this.data.regularWeeks().filter((w) => this.data.officialTotals(w)
+        || this.data.store.weeks[String(w)].dates.every((d) => d in this.data.store.days));
+    }
     const out: number[] = [];
+    const playoffs = this.data.playoffStart();
     for (const [w, v] of Object.entries(this.data.store.weeks)) {
+      if (playoffs !== null && +w >= playoffs) continue;
       if (v.dates?.length && v.dates[v.dates.length - 1] < this.today && v.dates.every((d) => d in this.data.store.days)) out.push(+w);
     }
     return out.sort((a, b) => a - b);
   }
+
+  /** Every team's summed stats for a week, rebuilt from the stored days (an old season: Yahoo's
+   *  official totals, which include Yahoo's later stat corrections). */
+  weekTotals(w: number): Record<string, StatLine> {
+    const off = this.data.archived ? this.data.officialTotals(w) : null;
+    if (off) return off;
+    const wk = this.data.week(w, this.teams);
+    return Object.fromEntries(this.teams.map((t) => [t, teamWeekTotals(wk, t, [], {})[0]]));
+  }
 }
 
 export function power(data: LeagueData, today?: string): Power {
+  if (data.archived) return { available: false } as Power;          // today's rosters: the running season only
   const ctx = new Context(data, today);
   const weeks = ctx.completedWeeks();
   if (!weeks.length) return { available: false } as Power;
@@ -166,22 +185,47 @@ function rankOf(values: Record<string, number>): Record<string, number> {
  *  Records use completed weeks; season totals run through the last synced day. */
 export function standings(data: LeagueData, today?: string): Standings {
   const ctx = new Context(data, today);
-  const lg = ctx.league, teams = ctx.teams;
   const done = new Set(ctx.completedWeeks());
-  const weeks = Object.entries(data.store.weeks)
-    .filter(([, v]) => v.dates?.length && v.dates.some((d) => d in data.store.days)).map(([w]) => +w).sort((a, b) => a - b);
+  const playoffs = data.playoffStart();
+  const weeks = data.archived ? [...done] : Object.entries(data.store.weeks)
+    .filter(([w, v]) => (playoffs === null || +w < playoffs) && v.dates?.length && v.dates.some((d) => d in data.store.days))
+    .map(([w]) => +w).sort((a, b) => a - b);
   if (!weeks.length) return { available: false } as Standings;
+  const days = data.archived ? weeks.flatMap((w) => data.store.weeks[String(w)].dates).sort() : Object.keys(data.store.days).sort();
+  const out = standingsFromTotals({
+    teams: ctx.teams, names: ctx.names, league: ctx.league, weeks, done, last_day: days[days.length - 1],
+    totals: (w) => ctx.weekTotals(w), pairs: (w) => data.store.weeks[String(w)].pairs,
+  });
+  // Yahoo's own standings page (old seasons: its final table, playoffs included)
+  const ys = data.store.yahoo_standings ?? [];
+  if (data.archived && ys.length) out.yahoo = Object.fromEntries(ys.map((r) => [r.team, { rank: r.rank, ...(r.record ? { record: r.record } : {}) }]));
+  return out;
+}
+
+/** What the season-level tables need: the teams, the weeks and each week's totals and pairings.
+ *  The running season rebuilds totals from its days; old seasons use Yahoo's official totals. */
+export interface TotalsInput {
+  teams: string[]; names: Record<string, string>; league: EngineLeague;
+  weeks: number[];
+  totals: (w: number) => Record<string, StatLine>;
+  pairs: (w: number) => [string, string][];
+}
+
+/** `standings` on given week totals. `weeks` add up to the season totals (rotisserie, points);
+ *  only the weeks in `done` count toward the records. */
+export function standingsFromTotals(x: TotalsInput & { done: Set<number>; last_day: string }): Standings {
+  const { league: lg, teams, done } = x;
+  if (!x.weeks.length) return { available: false } as Standings;
   const ptsLg: EngineLeague = { scoring: "points", modifiers: DEFAULT_POINTS, categories: [] };
 
   const season: Record<string, StatLine> = {};
   const h2h: Record<string, Rec> = {}, one: Record<string, Rec> = {}, ptsrec: Record<string, Rec> = {};
   for (const t of teams) { season[t] = {}; h2h[t] = [0, 0, 0]; one[t] = [0, 0, 0]; ptsrec[t] = [0, 0, 0]; }
-  for (const w of weeks) {
-    const wk = data.week(w, teams);
-    const totals: Record<string, StatLine> = {};
-    for (const t of teams) { totals[t] = teamWeekTotals(wk, t, [], {})[0]; season[t] = addLines([season[t], totals[t]]); }
+  for (const w of x.weeks) {
+    const totals = x.totals(w);
+    for (const t of teams) season[t] = addLines([season[t], totals[t]]);
     if (!done.has(w)) continue;
-    for (const [a, b] of data.store.weeks[String(w)].pairs) {
+    for (const [a, b] of x.pairs(w)) {
       const res = headToHead(totals[a], totals[b], lg), sc = res.score!;
       (["W", "L", "T"] as const).forEach((k, i) => { h2h[a][i] += sc[k]; h2h[b][i] += sc[FLIP[k]]; });
       one[a][IDX[res.result]] += 1;
@@ -221,16 +265,15 @@ export function standings(data: LeagueData, today?: string): Standings {
   const pcts = (m: Record<string, Rec>) => Object.fromEntries(teams.map((t) => [t, pct(m[t])]));
   const rH2h = rankOf(pcts(h2h)), rOne = rankOf(pcts(one)), rRoto = rankOf(rotoPts), rFpts = rankOf(fpts), rPtsrec = rankOf(pcts(ptsrec));
   const rows: StandingsTeam[] = teams.map((t) => ({
-    team: t, name: ctx.names[t],
+    team: t, name: x.names[t],
     h2h: { record: h2h[t], pct: pct(h2h[t]), rank: rH2h[t] },
     one_win: { record: one[t], pct: pct(one[t]), rank: rOne[t] },
     roto: { points: rotoPts[t], rank: rRoto[t], cats: rotoCats[t] },
     points: { total: fpts[t], rank: rFpts[t], record: ptsrec[t], record_rank: rPtsrec[t] },
   }));
   rows.sort((a, b) => a.h2h.rank - b.h2h.rank || a.roto.rank - b.roto.rank);
-  const days = Object.keys(data.store.days).sort();
-  return { available: true, teams: rows, n, weeks_done: [...done].sort((a, b) => a - b), weeks_total: weeks,
-           last_day: days[days.length - 1], point_values: DEFAULT_POINTS } as Standings;
+  return { available: true, teams: rows, n, weeks_done: [...done].sort((a, b) => a - b), weeks_total: x.weeks,
+           last_day: x.last_day, point_values: DEFAULT_POINTS } as Standings;
 }
 
 // ---------------------------------------------------------------- matchup luck
@@ -239,10 +282,20 @@ export interface LuckRow { team: string; name: string; result: "W" | "L" | "T"; 
 
 /** Matchup luck per completed week: the real result (win 1, tie 0.5, loss 0) minus the share of
  *  the league the team would have beaten that week (all-play). +1 is the most lucky a week can be. */
-export function luck(data: LeagueData, today?: string): { available: boolean; weeks: number[]; byWeek: Record<number, LuckRow[]>; season: { team: string; name: string; wins: number; losses: number; ties: number; luck: number }[] } {
+export interface LuckSeasonRow { team: string; name: string; wins: number; losses: number; ties: number; luck: number }
+export interface LuckData { available: boolean; weeks: number[]; byWeek: Record<number, LuckRow[]>; season: LuckSeasonRow[] }
+
+export function luck(data: LeagueData, today?: string): LuckData {
   const ctx = new Context(data, today);
-  const weeks = ctx.completedWeeks();
-  const teams = ctx.teams;
+  return luckFromTotals({
+    teams: ctx.teams, names: ctx.names, league: ctx.league, weeks: ctx.completedWeeks(),
+    totals: (w) => ctx.weekTotals(w), pairs: (w) => data.store.weeks[String(w)].pairs,
+  });
+}
+
+/** `luck` on given week totals (every week in `weeks` is a finished week). */
+export function luckFromTotals(x: TotalsInput): LuckData {
+  const { weeks, teams } = x;
   if (!weeks.length) return { available: false, weeks: [], byWeek: {}, season: [] };
   const season: Record<string, { wins: number; losses: number; ties: number; luck: number }> = {};
   for (const t of teams) season[t] = { wins: 0, losses: 0, ties: 0, luck: 0 };
@@ -250,31 +303,29 @@ export function luck(data: LeagueData, today?: string): { available: boolean; we
   const of = teams.length - 1;
 
   for (const w of weeks) {
-    const wk = data.week(w, teams);
-    const totals: Record<string, StatLine> = {};
-    for (const t of teams) totals[t] = teamWeekTotals(wk, t, [], {})[0];
+    const totals = x.totals(w);
     const beat: Record<string, number> = Object.fromEntries(teams.map((t) => [t, 0]));
     teams.forEach((a, i) => {
       for (const b of teams.slice(i + 1)) {
-        const r = headToHead(totals[a], totals[b], ctx.league).result;
+        const r = headToHead(totals[a], totals[b], x.league).result;
         if (r === "W") beat[a] += 1;
         if (r === "L") beat[b] += 1;
       }
     });
     const rows: LuckRow[] = [];
-    for (const [a, b] of data.store.weeks[String(w)].pairs) {
-      const res = headToHead(totals[a], totals[b], ctx.league).result as "W" | "L" | "T";
+    for (const [a, b] of x.pairs(w)) {
+      const res = headToHead(totals[a], totals[b], x.league).result as "W" | "L" | "T";
       for (const [t, r] of [[a, res], [b, FLIP[res]]] as const) {
         const actual = r === "W" ? 1 : r === "T" ? 0.5 : 0;
         const l = actual - beat[t] / of;
-        rows.push({ team: t, name: ctx.names[t], result: r, beaten: beat[t], of, luck: l });
+        rows.push({ team: t, name: x.names[t], result: r, beaten: beat[t], of, luck: l });
         season[t].luck += l;
         if (r === "W") season[t].wins += 1; else if (r === "L") season[t].losses += 1; else season[t].ties += 1;
       }
     }
-    byWeek[w] = rows.sort((x, y) => y.luck - x.luck);
+    byWeek[w] = rows.sort((p, q) => q.luck - p.luck);
   }
-  const seasonRows = teams.map((t) => ({ team: t, name: ctx.names[t], ...season[t] })).sort((x, y) => y.luck - x.luck);
+  const seasonRows = teams.map((t) => ({ team: t, name: x.names[t], ...season[t] })).sort((p, q) => q.luck - p.luck);
   return { available: true, weeks, byWeek, season: seasonRows };
 }
 
@@ -291,9 +342,7 @@ export function positionHistory(data: LeagueData, today?: string): { weeks: numb
   const rec: Record<string, Rec> = Object.fromEntries(teams.map((t) => [t, [0, 0, 0] as Rec]));
   const out: Record<string, PositionRow[]> = Object.fromEntries(teams.map((t) => [t, []]));
   for (const w of weeks) {
-    const wk = data.week(w, teams);
-    const totals: Record<string, StatLine> = {};
-    for (const t of teams) totals[t] = teamWeekTotals(wk, t, [], {})[0];
+    const totals = ctx.weekTotals(w);
     const played: Record<string, { result: "W" | "L" | "T"; score: Score; opponent: string }> = {};
     for (const [a, b] of data.store.weeks[String(w)].pairs) {
       const res = headToHead(totals[a], totals[b], lg), sc = res.score!;
@@ -308,4 +357,40 @@ export function positionHistory(data: LeagueData, today?: string): { weeks: numb
     }
   }
   return { weeks, teams: out };
+}
+
+// ---------------------------------------------------------------- everyone against everyone
+
+/** Every pair of teams in every finished week (regular season): who would have beaten whom.
+ *  `teams` is ordered by the all-play category share, best first. */
+export function versus(data: LeagueData, today?: string): Versus {
+  const ctx = new Context(data, today);
+  const lg = ctx.league, teams = ctx.teams;
+  const weeks = ctx.completedWeeks();
+  if (!weeks.length || teams.length < 2) return { available: false, weeks: [], teams: [], vs: {}, byWeek: {} };
+  const vs: Versus["vs"] = {};
+  const byWeek: Versus["byWeek"] = {};
+  for (const a of teams) { vs[a] = {}; for (const b of teams) if (a !== b) vs[a][b] = { weeks: [0, 0, 0], cats: [0, 0, 0] }; }
+  for (const w of weeks) {
+    const tw = ctx.weekTotals(w);
+    const grid: Record<string, Record<string, Score>> = Object.fromEntries(teams.map((t) => [t, {}]));
+    teams.forEach((a, i) => {
+      for (const b of teams.slice(i + 1)) {
+        const r = headToHead(tw[a], tw[b], lg), sc = r.score!;
+        grid[a][b] = sc;
+        grid[b][a] = { W: sc.L, L: sc.W, T: sc.T };
+        (["W", "L", "T"] as const).forEach((k, j) => { vs[a][b].cats[j] += sc[k]; vs[b][a].cats[j] += sc[FLIP[k]]; });
+        vs[a][b].weeks[IDX[r.result]] += 1;
+        vs[b][a].weeks[IDX[FLIP[r.result]]] += 1;
+      }
+    });
+    byWeek[w] = grid;
+  }
+  const rows: AllPlayRow[] = teams.map((t) => {
+    const cats: Rec = [0, 0, 0], wk: Rec = [0, 0, 0];
+    for (const o of teams) if (o !== t) for (const j of [0, 1, 2]) { cats[j] += vs[t][o].cats[j]; wk[j] += vs[t][o].weeks[j]; }
+    return { team: t, name: ctx.names[t], cats, weeks: wk, pct: pct(cats), week_pct: pct(wk), rank: 0 };
+  }).sort((a, b) => b.pct - a.pct);
+  rows.forEach((r, i) => { r.rank = i > 0 && Math.abs(r.pct - rows[i - 1].pct) < 1e-12 ? rows[i - 1].rank : i + 1; });
+  return { available: true, weeks, teams: rows, vs, byWeek };
 }

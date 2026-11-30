@@ -2,8 +2,12 @@
 // response has mentioned. Components read it while rendering; it is not reactive
 // (responses register their players before the state that renders them is set).
 import { LocalApi } from "./engine/api";
-import { LeagueData, type RawStore } from "./engine/data";
+import { LeagueData, seasonLabel, type RawStore } from "./engine/data";
+import { allTime, seasonSummary, type AllTime, type HistoryIndex, type HistoryIndexEntry, type SeasonSummary } from "./engine/history";
 import type { Category, League, Player, Players } from "./types";
+
+/** A season the app can show. key "" = the running season (data/league.json). */
+export interface SeasonOption { key: string; label: string; archived: boolean; league_id: string }
 
 export const store = {
   league: null as unknown as League,
@@ -11,6 +15,12 @@ export const store = {
   players: {} as Players,
   teamName: {} as Record<string, string>,
   teamLogo: {} as Record<string, string | null | undefined>,
+  /** the season on screen */
+  season: { key: "", label: "Güncel sezon", archived: false, league_id: "" } as SeasonOption,
+  /** every season that can be shown: the running one, then old seasons (newest first) */
+  seasons: [] as SeasonOption[],
+  /** old seasons read with the extension (data/history/index.json) */
+  history: [] as HistoryIndexEntry[],
 };
 
 export function registerPlayers(more?: Players | Player[] | null) {
@@ -21,26 +31,95 @@ export function registerPlayers(more?: Players | Player[] | null) {
 }
 
 let local: LocalApi | null = null;
+let dataUrl = "./data";
+const SEASON_PARAM = "sezon";
+const MY_TEAM_KEY = "takas.myTeam", MY_MANAGER_KEY = "takas.myManager";
+const remembered = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const remember = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
+const norm = (s: string | undefined) => (s ?? "").trim().toLocaleLowerCase("tr");
 
-/** Load the league file and set up in-browser calculation. */
-export async function loadLeague(dataUrl = "./data"): Promise<void> {
-  const r = await fetch(`${dataUrl}/league.json`, { cache: "no-cache" });
-  if (r.status === 404) throw new Error("NO_DATA");
+/** Load the season on screen (the running one, or ?sezon=2025 for an old one) and set up
+ *  in-browser calculation. Switching seasons reloads the page, so every tab starts fresh. */
+export async function loadLeague(url = "./data"): Promise<void> {
+  dataUrl = url;
+  store.history = (await loadHistoryIndex().catch(() => ({ seasons: [] as HistoryIndexEntry[] }))).seasons;
+  const want = new URLSearchParams(location.search).get(SEASON_PARAM);
+  const entry = want ? store.history.find((e) => String(e.season) === want || e.league_id === want) : undefined;
+  const r = await fetch(entry ? `${dataUrl}/history/${entry.file}` : `${dataUrl}/league.json`, { cache: "no-cache" });
+  if (r.status === 404 && !entry) throw new Error("NO_DATA");
   if (!r.ok) throw new Error(`Lig verisi yüklenemedi (${r.status}).`);
-  local = new LocalApi(new LeagueData((await r.json()) as RawStore, dataUrl));
+  const data = new LeagueData((await r.json()) as RawStore, dataUrl, { archived: !!entry });
+  local = new LocalApi(data);
   const d = local.league();
-  // "my team" is the viewer's choice (remembered in this browser); default: the team that synced
-  const saved = localStorage.getItem(MY_TEAM_KEY);
+
+  const option = (e: HistoryIndexEntry): SeasonOption => ({ key: String(e.season ?? e.league_id), label: seasonLabel(e.season), archived: true, league_id: e.league_id });
+  const current: SeasonOption = { key: "", label: "Güncel sezon", archived: false, league_id: entry ? "" : data.base.league_id };
+  store.seasons = [current, ...store.history.filter((e) => e.league_id !== current.league_id).map(option)];
+  store.season = entry ? option(entry) : current;
+
+  // "my team" is the viewer's choice, remembered per season in this browser. An old season
+  // defaults to the team of the same manager; else the team of whoever read that season.
+  const saved = remembered(myTeamKey());
   if (saved && d.league.teams.some((t) => t.key === saved)) d.league.my_team = saved;
+  else if (entry) {
+    const mine = norm(remembered(MY_MANAGER_KEY) ?? "");
+    const same = mine ? d.league.teams.find((t) => norm(t.manager) === mine) : undefined;
+    if (same) d.league.my_team = same.key;
+  }
+  if (!entry) {
+    const m = d.league.teams.find((t) => t.key === d.league.my_team)?.manager;
+    if (m) remember(MY_MANAGER_KEY, m);
+  }
   store.league = d.league; store.rosters = d.rosters; store.players = d.players;
   store.teamName = Object.fromEntries(d.league.teams.map((t) => [t.key, t.name]));
   store.teamLogo = Object.fromEntries(d.league.teams.map((t) => [t.key, t.logo]));
 }
 
-const MY_TEAM_KEY = "takas.myTeam";
+const myTeamKey = () => (store.season.archived ? `${MY_TEAM_KEY}.${store.season.league_id}` : MY_TEAM_KEY);
+
 export function setMyTeam(team: string) {
-  localStorage.setItem(MY_TEAM_KEY, team);
+  remember(myTeamKey(), team);
   location.reload();          // every tab picks its defaults from "my team" when it starts
+}
+
+/** Show another season ("" = the running one): same page and tab, other data. */
+export function setSeason(key: string) {
+  const u = new URL(location.href);
+  if (key) u.searchParams.set(SEASON_PARAM, key); else u.searchParams.delete(SEASON_PARAM);
+  location.href = u.toString();
+}
+
+// ---------------------------------------------------------------- old seasons side by side
+/** The list of old seasons; empty when none has been read. */
+async function loadHistoryIndex(): Promise<HistoryIndex> {
+  const r = await fetch(`${dataUrl}/history/index.json`, { cache: "no-cache" });
+  if (!r.ok) return { seasons: [] };
+  try {
+    const idx = (await r.json()) as HistoryIndex;
+    return { seasons: idx.seasons ?? [] };
+  } catch {
+    return { seasons: [] };        // a host's HTML "not found" page served with status 200
+  }
+}
+
+const summaries = new Map<string, Promise<SeasonSummary>>();
+function loadSummary(e: HistoryIndexEntry): Promise<SeasonSummary> {
+  let p = summaries.get(e.league_id);
+  if (!p) {
+    p = (async () => {
+      const r = await fetch(`${dataUrl}/history/${e.file}`, { cache: "no-cache" });
+      if (!r.ok) throw new Error(`Sezon dosyası yüklenemedi (${r.status}).`);
+      return seasonSummary(new LeagueData((await r.json()) as RawStore, dataUrl, { archived: true }));
+    })();
+    summaries.set(e.league_id, p);
+    p.catch(() => summaries.delete(e.league_id));
+  }
+  return p;
+}
+
+/** Every old season side by side (loads each season's file once). */
+export async function loadAllTime(): Promise<AllTime> {
+  return allTime(await Promise.all(store.history.map(loadSummary)));
 }
 
 /** Ask the in-browser engine. Same paths and answers as the former HTTP API. */

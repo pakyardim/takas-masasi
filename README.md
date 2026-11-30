@@ -16,8 +16,13 @@ Uygulama **statik bir site**: lig verisini tek bir dosyadan (`data/league.json`)
    - **Oyuncu değiştir:** çıkan oyuncunun aktif olduğu günlerde yerine gelenin o günkü istatistiği sayılır
 3. **Güç Sıralaması:** %45 "herkese karşı" kategori oranı, %25 son 2 haftanın formu, %30 bugünkü kadro gücü; fikstür şansı ve haftalık değişim.
 4. **Puan Durumu:** Aynı sezonun dört formatta sıralaması: H2H Kategori (gerçek), H2H Tek Galibiyet, Rotisserie ve Puan ligi.
+   - **Kim kimi yenerdi:** her takımın her takıma karşı, her hafta karşılaşsalardı alacağı hafta ve kategori rekoru; ya da tek bir haftanın skoru
+   - **Tüm sezonlar:** okunmuş eski sezonlar menajer adına göre yan yana (sıra, toplam rekor, herkese karşı, şans)
 5. **Draft:** Her seçimin bugüne kadarki değeri, takımların draft sıralaması.
 6. **Transferler:** Serbest oyuncu eklemelerinin ve takasların, oyuncunun yeni takımında ürettiği değere göre sıralaması.
+7. **Sakatlıklar:** Takım ve oyuncu bazında IL günleri, kaçırılan maçlar ve kaybedilen değer.
+
+**Eski sezonlar:** Üstteki **Sezon** seçicisinden okunmuş bir eski sezon seçilince bütün sekmeler o sezonu gösterir (Güç Sıralaması hariç; o bugünkü kadroları kullanır). Eski sezonda tablolar playoff hariç normal sezonu kapsar, haftalık toplamlar Yahoo'nun resmi rakamlarıdır, Puan Durumu'nda Yahoo'nun kendi sırası da görünür. Takas Analizi sezon sonu kadroları ve sezon ortalamalarıyla çalışır. Seçim adreste durur (`?sezon=2025`), bağlantı paylaşılabilir.
 
 Her sekmede bir **görsel oluştur** düğmesi var: o sayfadaki sonucu paylaşılabilir tek bir görsele çevirir (PNG / JPG / panoya kopyala).
 
@@ -29,8 +34,8 @@ Draft ve Transferler tek bir ölçü kullanır: **değer** = oyuncunun maç baş
 
 ```
 Chrome eklentisi ──► yerel senkron uygulaması ──► data/league.json ──► statik site
-(Yahoo sayfalarını      (Python, yalnızca senin        (+ data/logos)      (hesap tarayıcıda)
- senin oturumunla okur)  bilgisayarında)
+(Yahoo sayfalarını      (Python, yalnızca senin        (+ data/logos,      (hesap tarayıcıda)
+ senin oturumunla okur)  bilgisayarında)                data/history)
 ```
 
 - **Eklenti** (`extension/`): Yahoo'ya giriş yapmış olduğun Chrome'da lig sayfalarını okur (yalnızca okur) ve veriyi bilgisayarındaki senkron uygulamasına gönderir.
@@ -80,25 +85,41 @@ Sonraki güncellemeler: eklentiyle senkronize et, sonra `scripts/publish.sh`.
 **Önemli:** Vercel projesi GitHub'a bağlıysa her push verisiz bir site yayınlar ve canlı siteyi bozar. Vercel'de proje ayarlarından Git bağlantısını kaldır (Settings → Git → Disconnect) ya da `main` için otomatik yayını kapat.
 
 Kimler görebilir:
+
 - Site, bağlantıyı bilen herkese açıktır. Tahmin edilmesi zor bir proje adı seçip bağlantıyı yalnızca gruba atmak en basit yoldur.
 - Giriş kapısı istersen Vercel'in "Deployment Protection" ayarına bakabilirsin (bazı seçenekler ücretli planlarda).
 
 ## Sık yapılacaklar (özet)
 
 **Yeni veri çekmek (sync) ve yayınlamak:**
-1. Chrome'da eklentinin sürümü 0.8.0 olsun (`chrome://extensions`, ↻ ile yeniden yükle).
+
+1. Chrome'da eklentinin sürümü 0.11.1 olsun (`chrome://extensions`, ↻ ile yeniden yükle).
 2. Proje klasöründe senkron uygulamasını başlat: `.venv/bin/uvicorn backend.app:app` (açık kalmalı).
 3. Yahoo lig sayfasını aç, eklentiye tıkla → **Senkronize et**. İlk seferde 6–8 dk, sonra kısa sürer. "Tamam" mesajını bekle.
 4. İstersen http://127.0.0.1:8000 adresinden kontrol et.
 5. `scripts/publish.sh` ile yayınla (Vercel).
 
 **Sakatlık takibi için (sürüm 0.9.0):**
+
 - Eklentiyi güncelledikten sonra bir kez **"Her şeyi baştan oku (sakatlık durumları ve geçen sezon için)"** kutusunu işaretleyip senkronla. Bu, geçmiş günlerdeki sakatlık durumlarını da okur (yaklaşık 8–10 dk). Bu seferden sonrası normal senkronla yetişir.
 - Geçen sezonun oyuncu ortalamaları da bu sırada bir kez çekilir. Sakatlık sayfasında bir oyuncunun bu sezonki maçı 10'dan azsa, kaybettiği değer geçen sezonun ortalamasıyla hesaplanır.
 
-**Kod değiştirdikten sonra:** GitHub'a push etmek siteyi güncellemez. Değişikliğin yayında görünmesi için `scripts/publish.sh` çalıştırılır (veri senkronlanmamış olsa bile aynı komut yeterli).
+**Geçmiş sezonları okumak (bir kez, sürüm 0.11.1):**
+
+1. Senkron uygulaması açık olsun (`.venv/bin/uvicorn backend.app:app`).
+2. Chrome'da Yahoo'da ligin **eski bir sezonunun** sayfasını aç: lig sayfasındaki sezon seçici, lig geçmişi (`/league/<lig-adı>/2025`) ya da o sezonun bir takım sayfası olabilir. Eklenti ligi adresten, adreste yoksa sayfadaki bağlantılardan bulur.
+3. Eklentiye tıkla → **Geçmiş sezonu oku**. Bir sezon 30–60 dakika sürer (her normal sezon günü için takım başına bir sayfa). Playoff günleri okunmaz. Durursa ya da Yahoo hız sınırı koyarsa aynı düğmeye tekrar bas, kaldığı yerden devam eder; eksik ya da boş okunmuş kısımlar (kadrolar, günler, oyuncu listesi) da yeniden okunur.
+4. Diğer eski sezonlar için 2–3'ü tekrarla. Her sezon `data/history/<lig-id>.json` dosyasına yazılır; `data/history/index.json` listeyi tutar.
+5. `scripts/publish.sh` ile yayınla; sezon seçicide eski sezonlar görünür.
+
+Eklenti bir sayfayı anlayamazsa (az oyuncu bulursa) okumayı durdurur ve sayfanın kopyasını `data/debug/` klasörüne kaydeder; bu klasör yayınlanmaz.
+
+Eski sezon sayfasında **Senkronize et** düğmesi kapalıdır: güncel sezonun yerine eski sezon yazılmasın diye. Senkron, kayıtlı ligden farklı bir lig görürse durur. Yeni sezona geçerken (Yahoo yeni sezonda ligi yeni bir ID ile açar) **Her şeyi baştan oku** kutusunu işaretleyip senkronla: kayıtlı sezon silinmez, `data/history/` altına taşınır ve sezon seçicide görünür.
+
+**Kod değiştirdikten sonra:** GitHub'a push etmek siteyi güncellemez. Değişikliğin yayında görünmesi için `scripts/publish.sh` çalıştırılır (veri senkronlanmamış olsa bile aynı komut yeterli). Senkron uygulamasının (`backend/`) kodu değiştiyse açık olan uygulamayı durdurup (Ctrl+C) yeniden başlat; eklenti de `chrome://extensions` sayfasından ↻ ile yenilenir.
 
 **Açık kararlar:**
+
 - Yahoo Product Sans fontu kullanılmıyor (Yahoo'nun tescilli fontu; herkese açık sitede dağıtılması izin gerektirir). Yerine Inter ya da Figtree gibi açık lisanslı bir font konulabilir. Henüz yapılmadı.
 - Yahoo'nun sakatlık bayrakları ("O", "Q") artık günlük olarak kaydediliyor; yalnızca "O" ve IL slotundakiler sakat sayılıyor.
 - Otomatik yayın (GitHub'a push'ta siteyi kendiliğinden güncelleme) için lig verisinin GitHub dışında bir yerde (ör. bir nesne depolama servisi) tutulması gerekir. Henüz kurulmadı; şimdilik elle yayınlanıyor.
@@ -125,17 +146,19 @@ npm run build      # tip kontrolü + derleme
 .venv/bin/python -m pytest      # senkron uygulamasının testleri
 ```
 
-| Yol | Görevi |
-|---|---|
-| `web/src/engine/core.ts` | Saf hesaplama: kategori karşılaştırma, z-skor, takas etkisi, hafta tekrarı |
-| `web/src/engine/data.ts` | Lig dosyasına erişim |
-| `web/src/engine/analysis.ts`, `rankings.ts` | Draft/transfer değerleri, güç sıralaması, puan durumu |
-| `web/src/engine/api.ts` | Sekmelerin kullandığı sorgular |
-| `web/src/tabs/` | Her sekme ayrı bir bileşen |
-| `web/src/share.ts`, `poster.ts`, `posters.ts` | Paylaşılabilir görseller |
-| `web/tests/` | Motor testleri; `fixtures/small-league.json` uydurma küçük bir lig ve beklenen sonuçları |
-| `backend/imported.py`, `backend/app.py` | Senkron alıcısı ve veri dosyası |
-| `extension/` | Chrome eklentisi |
+| Yol                                           | Görevi                                                                                   |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `web/src/engine/core.ts`                      | Saf hesaplama: kategori karşılaştırma, z-skor, takas etkisi, hafta tekrarı               |
+| `web/src/engine/data.ts`                      | Lig dosyasına erişim                                                                     |
+| `web/src/engine/analysis.ts`, `rankings.ts`   | Draft/transfer değerleri, güç sıralaması, puan durumu                                    |
+| `web/src/engine/history.ts`                   | Eski sezonların listesi ve "Tüm sezonlar" tablosu                                        |
+| `web/src/engine/api.ts`                       | Sekmelerin kullandığı sorgular                                                           |
+| `web/src/tabs/`                               | Her sekme ayrı bir bileşen                                                               |
+| `web/src/share.ts`, `poster.ts`, `posters.ts` | Paylaşılabilir görseller                                                                 |
+| `web/tests/`                                  | Motor testleri; `fixtures/small-league.json` uydurma küçük bir lig ve beklenen sonuçları |
+| `backend/imported.py`, `backend/app.py`       | Senkron alıcısı ve veri dosyası                                                          |
+| `backend/history.py`                          | Geçmiş sezon dosyaları (`data/history/`) ve listesi                                      |
+| `extension/`                                  | Chrome eklentisi                                                                         |
 
 Motor ilk olarak Python'da yazılmıştı; TypeScript'e taşınırken gerçek lig verisindeki 72 sorgunun sonucu eski Python sonuçlarıyla birebir karşılaştırıldı. `web/tests/golden.test.ts` bu karşılaştırmayı yapar (kayıt özel veri içerdiği için repoda değildir).
 
@@ -146,3 +169,6 @@ Motor ilk olarak Python'da yazılmıştı; TypeScript'e taşınırken gerçek li
 - Serbest oyuncuların yalnızca sezon ortalamaları vardır. Ya Olsaydı? sekmesinde yalnızca o gün bir takımın kadrosunda olan oyuncular kullanılabilir.
 - Takas sonrası takım gücü, kadrodaki oyuncuların maç başı ortalamalarının toplamıdır; haftalık maç sayısı ve oynama süresinin yeniden dağılımı hesaba katılmaz.
 - Eski haftalarda Yahoo'nun resmi toplamlarıyla 1–2'lik istatistik farkları olabilir (skoru değiştirmez).
+- Geçmiş sezonlarda haftalık toplamlar Yahoo'nun maç sayfalarındaki resmi rakamlardır; günlük kutu skorlarının toplamındaki küçük düzeltme farkları burada yoktur. Tablolar playoff hariç normal sezonu kapsar: lig ayarlarında playoff haftaları okunamazsa, her takımın tam bir eşleşmesi olan haftalar normal sezon sayılır.
+- Geçmiş sezonlarda sakat gün olarak yalnızca IL yuvası sayılır: eski sayfalardaki sakatlık etiketi o günün değil bugünün durumunu gösterebilir. Oyuncunun o günkü NBA takımı okunamazsa o gün kaçırılan maç sayılmaz.
+- "Tüm sezonlar" sezonları menajer adına göre birleştirir. Menajer adı Yahoo'nun takımlar sayfasından okunur; bir sezonda okunamazsa takım adına göre birleştirilir. "Yahoo sırası" Yahoo'nun o sezon için gösterdiği puan durumudur (playoff sonuçlarını içerebilir).

@@ -1,9 +1,10 @@
 // What goes on each tab's poster. Each function turns a report into a PosterSpec and draws it.
 import { drawPoster, TONE, type Cell, type PCell, type PSection } from "./poster";
-import { loadLogos } from "./share";
+import { loadLogos, loadLogoUrls } from "./share";
 import { catByKey, dayLong, fmt, num, pct, pname, rec, RES, scoreText, signed, store } from "./store";
-import type { DraftPick, DraftReport, Edit, InjuryReport, MovesReport, PlayerProfile, Power, Standings, StandingsTeam, TeamProfile, WeekData, WhatIfResult } from "./types";
+import type { DraftPick, DraftReport, Edit, InjuryReport, MovesReport, PlayerProfile, Power, Standings, StandingsTeam, TeamProfile, Versus, WeekData, WhatIfResult } from "./types";
 import { playerFacts, playerSub, PROFILE_NOTE, teamFacts, teamSub, type Fact, type FactSection } from "./profileFacts";
+import { recPct, type AllTime } from "./engine/history";
 
 const allLogos = () => loadLogos(store.league.teams.map((t) => t.key));
 const tone = (v: number, eps = 0.0001) => (v > eps ? TONE.good : v < -eps ? TONE.bad : undefined);
@@ -46,7 +47,7 @@ export async function powerPoster(r: Power) {
 }
 
 // ---------------------------------------------------------------- standings in four formats
-export async function standingsPoster(r: Standings, order: StandingsTeam[]) {
+export async function standingsPoster(r: Standings, order: StandingsTeam[], versus?: Versus | null) {
   const cats = store.league.categories;
   const delta = (rank: number, base: number) => {
     const d = base - rank;
@@ -55,9 +56,11 @@ export async function standingsPoster(r: Standings, order: StandingsTeam[]) {
   const shade = (p: number) => `rgba(0, 99, 235, ${(0.05 + (0.3 * (p - 1)) / Math.max(1, r.n - 1)).toFixed(3)})`;
   const main: PSection = {
     heading: "Dört formatta sıralama",
-    columns: [{ label: "Takım", w: 3.2, align: "l" }, { label: "H2H Kategori (gerçek)", w: 2 }, { label: "H2H Tek Galibiyet", w: 2 }, { label: "Rotisserie", w: 2 }, { label: "Puan ligi", w: 2 }],
+    columns: [{ label: "Takım", w: 3.2, align: "l" }, ...(r.yahoo ? [{ label: "Yahoo sırası", w: 1.2 }] : []),
+      { label: "H2H Kategori (gerçek)", w: 2 }, { label: "H2H Tek Galibiyet", w: 2 }, { label: "Rotisserie", w: 2 }, { label: "Puan ligi", w: 2 }],
     rows: order.map((t) => [
       team(t.team),
+      ...(r.yahoo ? [{ text: r.yahoo[t.team] ? `${r.yahoo[t.team].rank}.` : "–", bold: true, sub: "playoff dahil" }] : []),
       { text: `${t.h2h.rank}.   ${rec(t.h2h.record)}`, bold: true, sub: "ligin formatı" },
       { text: `${t.one_win.rank}.   ${rec(t.one_win.record)}`, bold: true, ...delta(t.one_win.rank, t.h2h.rank) },
       { text: `${t.roto.rank}.   ${num(t.roto.points, 1)} p`, bold: true, ...delta(t.roto.rank, t.h2h.rank) },
@@ -81,7 +84,7 @@ export async function standingsPoster(r: Standings, order: StandingsTeam[]) {
   return drawPoster({
     title: "Puan Durumu", width: 1280,
     subtitle: "Aynı sezon, başka lig formatlarında nasıl görünürdü?",
-    sections: [main, roto],
+    sections: [main, ...(versus?.available ? [versusSection(versus)] : []), roto],
     footer: `Rekorlar tamamlanmış ${r.weeks_done.length} haftadan · sezon toplamları ${dayLong(r.last_day)} gününe kadar`,
   }, await allLogos());
 }
@@ -193,6 +196,7 @@ export async function scenarioPoster(wk: WeekData, r: WhatIfResult, edits: Edit[
 
 // ---------------------------------------------------------------- injuries
 export async function injuriesPoster(r: InjuryReport) {
+  const old = store.season.archived;
   const top = r.teams[0];
   const byMissed = [...r.players].sort((a, b) => b.missed - a.missed || b.il - a.il).slice(0, 12);
   const worst = byMissed[0];
@@ -217,11 +221,12 @@ export async function injuriesPoster(r: InjuryReport) {
       },
       {
         heading: "En çok maç kaçıranlar",
+        // an old season: today's injury tag says nothing about that season
         columns: [numCol, { label: "Oyuncu", w: 3, align: "l" }, { label: "Takım", w: 3, align: "l" }, { label: "IL gün", w: 1 },
-          { label: "Kaçırılan maç", w: 1.3 }, { label: "Kaybedilen değer", w: 1.6 }, { label: "Şu an", w: 1.4, align: "l" }],
+          { label: "Kaçırılan maç", w: 1.3 }, { label: "Kaybedilen değer", w: 1.6 }, ...(old ? [] : [{ label: "Şu an", w: 1.4, align: "l" as const }])],
         rows: byMissed.map((p, i) => [{ pill: true, text: String(i + 1) }, player(p.key, p.name),
           p.team ? team(p.team, p.team_name ?? undefined) : "–", String(p.il || "–"), { text: String(p.missed), bold: true },
-          lostCell(p.lost), status(p.status)]),
+          lostCell(p.lost), ...(old ? [] : [status(p.status)])]),
       },
     ],
     footer: "Kaçırılan maç: aktif kadroda olup NBA takımı oynarken kutu skoru olmayan günler · değer: yedek seviyesi üstü, az maçı olanlarda geçen sezon ortalaması",
@@ -268,4 +273,60 @@ export async function playerPoster(p: PlayerProfile) {
 
 export async function teamPoster(t: TeamProfile) {
   return drawPoster(profileSpec(t.name, teamSub(t), teamFacts(t), t.team), await allLogos());
+}
+
+// ---------------------------------------------------------------- everyone against everyone, all seasons
+/** green above an even record, red below; stronger the further from even */
+export const recShade = (p: number) => {
+  const a = (0.06 + 0.5 * Math.min(0.5, Math.abs(p - 0.5))).toFixed(3);
+  return Math.abs(p - 0.5) < 1e-9 ? undefined : p > 0.5 ? `rgba(15, 138, 67, ${a})` : `rgba(194, 20, 58, ${a})`;
+};
+
+/** The "who would beat whom" table: the row team's week record against each column team. */
+function versusSection(v: Versus): PSection {
+  return {
+    heading: "Kim kimi yenerdi? Her hafta karşılaşsalar (hafta rekoru)",
+    columns: [{ label: "Takım", w: 2.8, align: "l" }, ...v.teams.map((a) => ({ label: short(store.teamName[a.team] ?? a.name), w: 1, align: "c" as const })), { label: "Toplam", w: 1.2 }],
+    rows: v.teams.map((row) => [
+      team(row.team),
+      ...v.teams.map((col): Cell => {
+        if (col.team === row.team) return { text: "·", color: TONE.muted };
+        const c = v.vs[row.team][col.team];
+        return { text: rec(c.weeks), bold: true, bg: recShade(recPct(c.weeks)) };
+      }),
+      { text: rec(row.weeks), bold: true, sub: pct(row.week_pct) },
+    ]),
+    note: `Satırdaki takımın sütundaki takıma karşı rekoru, ${v.weeks.length} haftanın her birinde karşılaşsalardı · sıra: herkese karşı kategori oranı`,
+  };
+}
+
+export async function allTimePoster(a: AllTime) {
+  const urls: Record<string, string | null> = {};
+  for (const row of a.rows) for (const s of row.seasons) urls[`h${s.league_id}:${s.team}`] = s.logo;
+  return drawPoster({
+    title: "Tüm sezonlar", width: 1280,
+    subtitle: `${a.seasons.length} sezon · ${a.by === "manager" ? "menajer" : "takım adı"} bazında`,
+    sections: [{
+      columns: [{ label: "#", w: 0.6, align: "c" }, { label: a.by === "manager" ? "Menajer" : "Takım", w: 2.6, align: "l" },
+        ...a.seasons.map((s) => ({ label: s.label, w: 1.3, align: "c" as const })),
+        { label: "Rekor", w: 1.7 }, { label: "Herkese karşı", w: 1.4 }, { label: "Şans", w: 0.9 }, { label: "1.lik", w: 0.8 }],
+      rows: a.rows.map((row, i) => {
+        const latest = row.seasons[0];
+        return [
+          { pill: true, text: String(i + 1) },
+          { team: `h${latest.league_id}:${latest.team}`, text: row.label, sub: a.by === "manager" ? latest.name : undefined },
+          ...a.seasons.map((s): Cell => {
+            const x = row.seasons.find((y) => y.league_id === s.league_id);
+            return x ? { text: `${x.place}.`, bold: true, sub: short(x.name), color: x.place === 1 ? TONE.good : undefined } : { text: "–", color: TONE.muted };
+          }),
+          { text: rec(row.record), bold: true, sub: pct(row.pct) },
+          { text: pct(row.allplay_pct), bold: true },
+          { text: signed(row.luck, 1), bold: true, color: tone(row.luck, 0.05) },
+          String(row.firsts || "–"),
+        ];
+      }),
+      note: "Sıra: Yahoo'nun sezon sonu puan durumu (okunamadıysa normal sezon H2H sırası) · rekor: normal sezon kategori rekoru · herkese karşı: her hafta herkesle oynansa kazanılan kategori oranı",
+    }],
+    footer: "Biten sezonların playoff hariç normal sezonları · hesap tarayıcıda, Yahoo'nun haftalık toplamlarından",
+  }, await loadLogoUrls(urls));
 }

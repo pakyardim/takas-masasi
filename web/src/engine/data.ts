@@ -2,16 +2,19 @@
 import type { Category, League, Player, Players, StatLine } from "../types";
 import type { EngineLeague, Week } from "./core";
 
-export interface DayRow { player: string; slot: string; line: StatLine | null; status?: string }
+/** One player on one team's lineup for a day. `nba`: the NBA team shown that day (old seasons only). */
+export interface DayRow { player: string; slot: string; line: StatLine | null; status?: string; nba?: string }
 export interface RawPlayer { id?: string; name?: string; nba_team?: string; positions?: string[]; status?: string }
-export interface RawWeek { pairs: [string, string][]; dates: string[]; official?: Record<string, StatLine>; final?: boolean }
+export interface RawWeek { pairs: [string, string][]; dates: string[]; official?: Record<string, StatLine>; final?: boolean; days_skipped?: boolean }
 export interface RawPick { round: number; pick: number; overall: number; player: string; team: string | null; team_name: string }
 export interface RawTx { key: string; ts: string; date: string; team: string; moves: { player: string; action: "add" | "drop" | "trade"; source: string }[] }
 export interface RawStore {
   base: {
     league_id: string; name: string; scoring_type?: string; categories: string[]; roster_positions?: string[];
-    teams: { id: string; name: string; logo?: string | null }[]; my_team: string; current_week: number;
+    teams: { id: string; name: string; logo?: string | null; manager?: string }[]; my_team: string | null; current_week: number;
     rosters: Record<string, string[]>; averages: Record<string, Record<string, StatLine>>; synced_at?: string;
+    /** starting year of the season (2025 = 2025-26) and the weeks Yahoo's settings name as playoffs */
+    season?: number | null; season_view?: string; playoff_weeks?: number[];
   } | null;
   weeks: Record<string, RawWeek>;
   days: Record<string, Record<string, DayRow[]>>;
@@ -22,7 +25,27 @@ export interface RawStore {
   prev_season?: { season: string; averages: Record<string, StatLine>; synced_at?: string };
   lineup_now?: Record<string, { player: string; slot: string }[]>;
   logos?: Record<string, { url: string; file: string; v: string }>;
+  /** Yahoo's standings page as it was read (old seasons: the final table) */
+  yahoo_standings?: { team: string; rank: number; record?: [number, number, number] }[];
   last_import?: string;
+}
+
+/** A manager's name as Yahoo prints it, without badges glued to it ("Osman SerhatCommissioner"). */
+export const cleanManager = (m?: string) => (m ?? "").replace(/\s*\((you|sen)\)\s*$/i, "").replace(/\s*(co-?)?commissioner\s*$/i, "").trim();
+
+/** 2025 -> "2025-26" */
+export const seasonLabel = (y: number | null | undefined) => (y ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : "Sezon ?");
+
+/** Starting year of a league file's season: from the sync, else from its first day (seasons start in October). */
+export function seasonOf(store: RawStore): number | null {
+  const b = store.base;
+  if (typeof b?.season === "number") return b.season;
+  const m = (b?.season_view ?? "").match(/(\d{4})$/);
+  if (m) return +m[1];
+  const first = Object.keys(store.days ?? {}).sort()[0];
+  if (!first) return null;
+  const y = +first.slice(0, 4), mo = +first.slice(5, 7);
+  return mo >= 8 ? y : y - 1;
 }
 
 const RATIOS: Record<string, [string, string]> = { "FG%": ["FGM", "FGA"], "FT%": ["FTM", "FTA"], "3PT%": ["3PTM", "3PTA"] };
@@ -35,14 +58,20 @@ export class LeagueData {
   readonly base: NonNullable<RawStore["base"]>;
   /** Where the data files live (for team pictures). */
   readonly dataUrl: string;
+  /** A finished season read once (data/history/): weeks count with Yahoo's official totals and
+   *  only the regular season is shown. */
+  readonly archived: boolean;
 
-  constructor(store: RawStore, dataUrl = "./data") {
+  constructor(store: RawStore, dataUrl = "./data", opts: { archived?: boolean } = {}) {
     if (!store?.base) throw new Error("Henüz veri yok. Eklentiyle senkronize et.");
     if ((store.base.scoring_type ?? "").includes("Points")) throw new Error("Puan bazlı ligler henüz desteklenmiyor.");
     this.store = store;
     this.base = store.base;
     this.dataUrl = dataUrl;
+    this.archived = !!opts.archived;
   }
+
+  get season(): number | null { return seasonOf(this.store); }
 
   get categories(): Category[] {
     return this.base.categories.map((c) => ({ key: c, label: LABELS[c] ?? c, higher: !LOWER_IS_BETTER.has(c), ...(RATIOS[c] ? { ratio: RATIOS[c] } : {}) }));
@@ -59,20 +88,51 @@ export class LeagueData {
   }
 
   league(): League & { modifiers: Record<string, number> } {
+    // an old season: the regular-season weeks whose days were read
+    const regular = this.archived ? new Set(this.regularWeeks()) : null;
     const weeks = Object.entries(this.store.weeks)
       .map(([w, v]) => ({ w: +w, v }))
       .sort((a, b) => a.w - b.w)
       .filter(({ w, v }) => v.dates.length && w <= this.base.current_week)
+      .filter(({ w, v }) => !regular || (regular.has(w) && v.dates.some((d) => d in this.store.days)))
       .map(({ w, v }) => ({ week: w, start: v.dates[0], end: v.dates[v.dates.length - 1] }));
     return {
-      key: this.base.league_id, name: this.base.name, scoring: "categories", categories: this.categories, modifiers: {},
-      current_week: this.base.current_week, my_team: this.base.my_team,
-      teams: this.base.teams.map((t) => ({ key: t.id, name: t.name, manager: "", logo: this.logoUrl(t.id) })),
+      key: this.base.league_id, name: this.archived ? `${this.base.name} · ${seasonLabel(this.season)} sezonu` : this.base.name,
+      scoring: "categories", categories: this.categories, modifiers: {},
+      current_week: this.base.current_week, my_team: this.base.my_team ?? this.base.teams[0]?.id ?? "",
+      teams: this.base.teams.map((t) => ({ key: t.id, name: t.name, manager: cleanManager(t.manager), logo: this.logoUrl(t.id) })),
       weeks, demo: false, synced_at: this.store.last_import ?? this.base.synced_at,
     };
   }
 
   teamKeys(): string[] { return this.base.teams.map((t) => t.id); }
+
+  /** First playoff week (from the league settings), or null when not known. Playoffs are the last
+   *  few weeks, so a stray small number (an early version read "6 teams" as week 6) is ignored. */
+  playoffStart(): number | null {
+    const ws = this.base.playoff_weeks ?? [];
+    if (!ws.length) return null;
+    const last = Math.max(...ws);
+    return Math.min(...ws.filter((w) => w >= last - 5));
+  }
+
+  /** Regular-season weeks: before the first playoff week, every team in exactly one matchup. */
+  regularWeeks(): number[] {
+    const teams = new Set(this.teamKeys()), start = this.playoffStart();
+    return Object.entries(this.store.weeks)
+      .filter(([w, v]) => {
+        if (start !== null && +w >= start) return false;
+        const seen = (v.pairs ?? []).flat();
+        return seen.length === teams.size && new Set(seen).size === teams.size && seen.every((t) => teams.has(t));
+      })
+      .map(([w]) => +w).sort((a, b) => a - b);
+  }
+
+  /** Yahoo's official week totals (from the matchup pages) when stored for every team, else null. */
+  officialTotals(week: number): Record<string, StatLine> | null {
+    const off = this.official(week), teams = this.teamKeys();
+    return teams.every((t) => typeof off[t]?.PTS === "number") ? Object.fromEntries(teams.map((t) => [t, off[t]])) : null;
+  }
 
   activeSlots(): number {
     const n = (this.base.roster_positions ?? []).filter((x) => !["BN", "IL", "IL+", "IR", "NA"].includes(x.toUpperCase())).length;

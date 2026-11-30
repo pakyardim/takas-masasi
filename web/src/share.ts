@@ -33,10 +33,14 @@ export function rr(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
 export type Logos = Record<string, HTMLImageElement>;
 
 /** Load team pictures (same-origin, so the canvas stays exportable). Missing ones are skipped. */
-export async function loadLogos(teams: string[]): Promise<Logos> {
+export function loadLogos(teams: string[]): Promise<Logos> {
+  return loadLogoUrls(Object.fromEntries(teams.map((t) => [t, store.teamLogo[t]])));
+}
+
+/** Load pictures by key -> URL (e.g. an old season's teams, whose keys are not this season's). */
+export async function loadLogoUrls(urls: Record<string, string | null | undefined>): Promise<Logos> {
   const out: Logos = {};
-  await Promise.all(teams.map((t) => new Promise<void>((done) => {
-    const url = store.teamLogo[t];
+  await Promise.all(Object.entries(urls).map(([t, url]) => new Promise<void>((done) => {
     if (!url) return done();
     const img = new Image();
     img.onload = () => { out[t] = img; done(); };
