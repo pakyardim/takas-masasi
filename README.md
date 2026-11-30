@@ -60,7 +60,7 @@ Eklenti: Chrome'da `chrome://extensions` → **Geliştirici modu** → **Paketle
 
 İlk senkron bütün sezonu okur (6–8 dakika). Sonrakiler yalnızca eksik olanı okur: bitmiş haftalar ve kayıtlı günler atlanır, son 2 gün yeniden okunur, kadrolar ve ortalamalar en fazla 6 saatte bir yenilenir. Yahoo geçici hız sınırı koyarsa (HTTP 999) eklenti birkaç dakika bekleyip kaldığı yerden devam eder.
 
-## Yayına alma (Cloudflare Pages)
+## Yayına alma (Vercel)
 
 Site statik olduğu için sunucu gerekmez. Yayınlamak tek komut:
 
@@ -68,20 +68,20 @@ Site statik olduğu için sunucu gerekmez. Yayınlamak tek komut:
 scripts/publish.sh
 ```
 
-Komut siteyi derler, `data/` klasöründeki lig verisini ve logoları içine koyar ve Cloudflare Pages'e doğrudan yükler. **Lig verisi repoya girmez.**
+Komut siteyi derler, `data/` klasöründeki lig verisini ve logoları içine koyar ve hazır siteyi Vercel'e yükler (Vercel tarafında derleme yapılmaz). **Lig verisi repoya girmez.**
 
 İlk çalıştırmada:
-1. Ücretsiz bir Cloudflare hesabın olmalı (https://dash.cloudflare.com/sign-up).
-2. Komut tarayıcıda Cloudflare girişi ister ve izin onayı alır.
-3. Bir proje adı sorar. Site adresi `<proje-adı>.pages.dev` olur; ad `.publish-project` dosyasında saklanır (repoya girmez).
+
+1. Ücretsiz bir Vercel hesabın olmalı (https://vercel.com/signup).
+2. Komut Vercel girişi ister, sonra klasörü bir Vercel projesine bağlar (`vercel link`): mevcut projeni seç ya da yeni oluştur. Bağlantı `.vercel/` klasöründe saklanır (repoya girmez).
 
 Sonraki güncellemeler: eklentiyle senkronize et, sonra `scripts/publish.sh`.
 
+**Önemli:** Vercel projesi GitHub'a bağlıysa her push verisiz bir site yayınlar ve canlı siteyi bozar. Vercel'de proje ayarlarından Git bağlantısını kaldır (Settings → Git → Disconnect) ya da `main` için otomatik yayını kapat.
+
 Kimler görebilir:
 - Site, bağlantıyı bilen herkese açıktır. Tahmin edilmesi zor bir proje adı seçip bağlantıyı yalnızca gruba atmak en basit yoldur.
-- Gerçek bir giriş kapısı istersen Cloudflare Zero Trust → Access altında, alan adı `<proje-adı>.pages.dev` olan bir "self-hosted" uygulama tanımlayıp izin verilen e-postaları listeleyebilirsin.
-
-Not: Bu yöntemle oluşturulan proje "Direct Upload" türündedir ve sonradan Git bağlantısına çevrilemez. Git ile otomatik derleme istersen ayrı bir proje açıp derleme komutu olarak `cd web && npm ci && npm run build:site`, çıktı klasörü olarak `web/dist` verirsin; o durumda `data/` klasörünün repoda olması gerekir.
+- Giriş kapısı istersen Vercel'in "Deployment Protection" ayarına bakabilirsin (bazı seçenekler ücretli planlarda).
 
 ## Sık yapılacaklar (özet)
 
@@ -90,7 +90,7 @@ Not: Bu yöntemle oluşturulan proje "Direct Upload" türündedir ve sonradan Gi
 2. Proje klasöründe senkron uygulamasını başlat: `.venv/bin/uvicorn backend.app:app` (açık kalmalı).
 3. Yahoo lig sayfasını aç, eklentiye tıkla → **Senkronize et**. İlk seferde 6–8 dk, sonra kısa sürer. "Tamam" mesajını bekle.
 4. İstersen http://127.0.0.1:8000 adresinden kontrol et.
-5. `scripts/publish.sh` ile yayınla. Canlı adres: https://okkesi-koruma-ve-yasatma-ligi.pages.dev
+5. `scripts/publish.sh` ile yayınla (Vercel).
 
 **Sakatlık takibi için (sürüm 0.9.0):**
 - Eklentiyi güncelledikten sonra bir kez **"Her şeyi baştan oku (sakatlık durumları ve geçen sezon için)"** kutusunu işaretleyip senkronla. Bu, geçmiş günlerdeki sakatlık durumlarını da okur (yaklaşık 8–10 dk). Bu seferden sonrası normal senkronla yetişir.
@@ -101,7 +101,7 @@ Not: Bu yöntemle oluşturulan proje "Direct Upload" türündedir ve sonradan Gi
 **Açık kararlar:**
 - Yahoo Product Sans fontu kullanılmıyor (Yahoo'nun tescilli fontu; herkese açık sitede dağıtılması izin gerektirir). Yerine Inter ya da Figtree gibi açık lisanslı bir font konulabilir. Henüz yapılmadı.
 - Yahoo'nun sakatlık bayrakları ("O", "Q") artık günlük olarak kaydediliyor; yalnızca "O" ve IL slotundakiler sakat sayılıyor.
-- Otomatik yayın (GitHub'a push'ta siteyi kendiliğinden güncelleme) için lig verisinin GitHub dışında bir yerde (ör. Cloudflare R2) tutulması gerekir. Henüz kurulmadı; şimdilik elle yayınlanıyor.
+- Otomatik yayın (GitHub'a push'ta siteyi kendiliğinden güncelleme) için lig verisinin GitHub dışında bir yerde (ör. bir nesne depolama servisi) tutulması gerekir. Henüz kurulmadı; şimdilik elle yayınlanıyor.
 
 **Mobil:** 375 px genişlikte kontrol edildi; yatay kayma yok. Geniş tablolar kendi kutusu içinde kayar.
 

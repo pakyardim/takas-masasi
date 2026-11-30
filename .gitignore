@@ -11,3 +11,6 @@ node_modules/
 web/dist/
 .publish-project
 .wrangler/
+.vercel/
+.vercel
+.env*
