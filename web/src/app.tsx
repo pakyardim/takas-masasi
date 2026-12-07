@@ -8,6 +8,7 @@ import { Power } from "./tabs/Power";
 import { Standings } from "./tabs/Standings";
 import { Trade } from "./tabs/Trade";
 import { Injuries } from "./tabs/Injuries";
+import { Playoffs } from "./tabs/Playoffs";
 import { WhatIf } from "./tabs/WhatIf";
 
 const TABS: { id: string; label: string; view: ComponentType }[] = [
@@ -15,6 +16,7 @@ const TABS: { id: string; label: string; view: ComponentType }[] = [
   { id: "whatif", label: "Ya Olsaydı?", view: WhatIf },
   { id: "power", label: "Güç Sıralaması", view: Power },
   { id: "standings", label: "Puan Durumu", view: Standings },
+  { id: "playoffs", label: "Playoff", view: Playoffs },
   { id: "injuries", label: "Sakatlıklar", view: Injuries },
   { id: "draft", label: "Draft", view: Draft },
   { id: "moves", label: "Transferler", view: Moves },
@@ -74,7 +76,7 @@ export function App() {
       <main>
         {ready && store.season.archived && (
           <div class="season-banner">
-            <b>{store.season.label} sezonunu görüntülüyorsun.</b> Biten bir sezon: playoff hariç normal sezon, haftalık toplamlar Yahoo'nun resmi rakamları.
+            <b>{store.season.label} sezonunu görüntülüyorsun.</b> Biten bir sezon: playoff hariç normal sezon (playoff'lar Playoff sekmesinde), haftalık toplamlar Yahoo'nun resmi rakamları.
             {" "}<button class="linkish" onClick={() => setSeason("")}>Güncel sezona dön</button>
           </div>
         )}

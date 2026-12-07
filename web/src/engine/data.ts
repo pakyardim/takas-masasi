@@ -15,6 +15,8 @@ export interface RawStore {
     rosters: Record<string, string[]>; averages: Record<string, Record<string, StatLine>>; synced_at?: string;
     /** starting year of the season (2025 = 2025-26) and the weeks Yahoo's settings name as playoffs */
     season?: number | null; season_view?: string; playoff_weeks?: number[];
+    /** how many teams make the playoffs ("(6 teams)" in the settings; extension 0.11.2+) */
+    playoff_teams?: number | null;
   } | null;
   weeks: Record<string, RawWeek>;
   days: Record<string, Record<string, DayRow[]>>;

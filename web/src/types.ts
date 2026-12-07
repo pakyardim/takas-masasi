@@ -137,6 +137,52 @@ export interface InjuryReport {
   players: { key: string; name: string; nba_team: string; positions: string[]; team: string | null; team_name: string | null; il: number; missed: number; lost: number; status: string; byWeek: Record<number, InjuryCell> }[];
 }
 
+// ---- playoffs
+/** winners: the championship bracket; place: playoff teams playing for 3rd, 5th...;
+ *  consolation: teams that missed the playoffs */
+export type PlayoffKind = "winners" | "place" | "consolation";
+export interface PlayoffGame {
+  id: string; round: number; weeks: number[];
+  /** a: the better seed */
+  a: string; b: string;
+  /** a's category score against b; null when the week has no totals */
+  score: Score | null; categories: CatResult[] | null;
+  /** the team that went on (or took the better place); null while the round is running */
+  winner: string | null;
+  done: boolean;
+  /** tied on categories: the better seed is taken to go on (Yahoo's tie-breaker is not read) */
+  tie: boolean;
+  kind: PlayoffKind;
+  /** the places this game is played for: [1, 2] for the final, [1, 6] for a 6-team first round */
+  places: [number, number];
+  label: string;
+}
+export interface PlayoffTeam {
+  team: string; name: string; seed: number; record: [number, number, number];
+  playoff: boolean; bye: boolean;
+  /** final place; null while open (then `places` is the range still possible) */
+  place: number | null; places: [number, number];
+  /** place not settled by a game: the regular-season order decides it */
+  by_seed: boolean;
+  games: [number, number, number]; cats: [number, number, number];
+  /** category wins ahead of (+) or behind (−) the playoff line in the regular season */
+  line_gap: number | null;
+}
+export interface PlayoffRound { round: number; weeks: number[]; start: string | null; end: string | null; label: string; started: boolean; done: boolean }
+/** The championship bracket as a tree, latest round at the root. A leaf is a first-round game or a bye. */
+export interface BracketNode { round: number; game?: string; bye?: string; children: BracketNode[] }
+export interface PlayoffReport {
+  available: boolean;
+  status: "upcoming" | "running" | "done";
+  rounds: PlayoffRound[];
+  /** playoff teams (null: not known yet) and first-round byes */
+  size: number | null; size_from: "settings" | "games" | null; byes: number;
+  teams: PlayoffTeam[]; games: PlayoffGame[]; bracket: BracketNode[];
+  champion: string | null; runner_up: string | null; third: string | null;
+  /** regular-season weeks in all and finished */
+  regular: { weeks: number; done: number };
+}
+
 // ---- profiles (popup when a player or team name is clicked)
 export interface Ranked { rank: number; of: number }
 export interface GameRef { date: string; team: string; line: StatLine; value: number; active: boolean }

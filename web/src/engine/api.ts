@@ -11,6 +11,7 @@ import {
 import type { LeagueData } from "./data";
 import { luck, positionHistory, power, standings, todayET, versus } from "./rankings";
 import { injuries } from "./injuries";
+import { playoffs } from "./playoffs";
 import { playerProfile, teamProfile, type Reports } from "./profiles";
 
 export interface TradeRequest extends Partial<TradeFix> { team_a: string; give_a: string[]; team_b: string; give_b: string[]; period?: string }
@@ -204,6 +205,7 @@ export class LocalApi {
   versus() { return this.memo("versus", () => versus(this.data)); }
   luck() { return this.memo("luck", () => luck(this.data)); }
   injuries() { return this.memo("injuries", () => injuries(this.data)); }
+  playoffs() { return this.memo("playoffs", () => playoffs(this.data)); }
 
   // ---------------------------------------------------------------- profiles (name popups)
   /** A report that is not synced yet (or fails) leaves its part of a profile empty. */
@@ -238,6 +240,7 @@ export class LocalApi {
     if (p === "/api/versus") return this.versus();
     if (p === "/api/luck") return this.luck();
     if (p === "/api/injuries") return this.injuries();
+    if (p === "/api/playoffs") return this.playoffs();
     if (p === "/api/player") return this.player(q.get("key") ?? "");
     if (p === "/api/team") return this.team(q.get("team") ?? "");
     throw new Error(`Bilinmeyen istek: ${p}`);

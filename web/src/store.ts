@@ -3,7 +3,7 @@
 // (responses register their players before the state that renders them is set).
 import { LocalApi } from "./engine/api";
 import { LeagueData, seasonLabel, type RawStore } from "./engine/data";
-import { allTime, seasonSummary, type AllTime, type HistoryIndex, type HistoryIndexEntry, type SeasonSummary } from "./engine/history";
+import { allTime, playoffHistory, seasonSummary, type AllTime, type HistoryIndex, type HistoryIndexEntry, type PlayoffHistory, type SeasonSummary } from "./engine/history";
 import type { Category, League, Player, Players } from "./types";
 
 /** A season the app can show. key "" = the running season (data/league.json). */
@@ -120,6 +120,11 @@ function loadSummary(e: HistoryIndexEntry): Promise<SeasonSummary> {
 /** Every old season side by side (loads each season's file once). */
 export async function loadAllTime(): Promise<AllTime> {
   return allTime(await Promise.all(store.history.map(loadSummary)));
+}
+
+/** Every old season's playoffs (same files as "Tüm sezonlar"). */
+export async function loadPlayoffHistory(): Promise<PlayoffHistory> {
+  return playoffHistory(await Promise.all(store.history.map(loadSummary)));
 }
 
 /** Ask the in-browser engine. Same paths and answers as the former HTTP API. */

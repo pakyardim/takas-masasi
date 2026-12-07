@@ -1,10 +1,13 @@
 // What goes on each tab's poster. Each function turns a report into a PosterSpec and draws it.
-import { drawPoster, TONE, type Cell, type PCell, type PSection } from "./poster";
+import { bracketColumns } from "./engine/playoffs";
+import { drawPoster, TONE, type Cell, type PBracketBox, type PBracketColumn, type PCell, type PosterSpec, type PSection } from "./poster";
 import { loadLogos, loadLogoUrls } from "./share";
 import { catByKey, dayLong, fmt, num, pct, pname, rec, RES, scoreText, signed, store } from "./store";
-import type { DraftPick, DraftReport, Edit, InjuryReport, MovesReport, PlayerProfile, Power, Standings, StandingsTeam, TeamProfile, Versus, WeekData, WhatIfResult } from "./types";
+import type {
+  DraftPick, DraftReport, Edit, InjuryReport, MovesReport, PlayerProfile, PlayoffGame, PlayoffReport, Power, Standings, StandingsTeam, TeamProfile, Versus, WeekData, WhatIfResult,
+} from "./types";
 import { playerFacts, playerSub, PROFILE_NOTE, teamFacts, teamSub, type Fact, type FactSection } from "./profileFacts";
-import { recPct, type AllTime } from "./engine/history";
+import { recPct, type AllTime, type PlayoffHistory, type PlayoffWho } from "./engine/history";
 
 const allLogos = () => loadLogos(store.league.teams.map((t) => t.key));
 const tone = (v: number, eps = 0.0001) => (v > eps ? TONE.good : v < -eps ? TONE.bad : undefined);
@@ -329,4 +332,166 @@ export async function allTimePoster(a: AllTime) {
     }],
     footer: "Biten sezonların playoff hariç normal sezonları · hesap tarayıcıda, Yahoo'nun haftalık toplamlarından",
   }, await loadLogoUrls(urls));
+}
+
+// ---------------------------------------------------------------- playoffs
+const weeksText = (ws: number[]) => (ws.length > 1 ? `${ws[0]}–${ws[ws.length - 1]}. hafta` : `${ws[0]}. hafta`);
+const gapText = (g: number | null): PCell => (g === null ? { text: "–", color: TONE.muted }
+  : { text: `${g > 0 ? "+" : g < 0 ? "−" : ""}${num(Math.abs(g), g % 1 ? 1 : 0)}`, bold: true, color: g > 0 ? TONE.good : g < 0 ? TONE.bad : undefined });
+
+/** The bracket, the other playoff games, the final places and one game category by category;
+ *  before the playoffs, today's table with the playoff line. */
+export async function playoffsPoster(r: PlayoffReport, game?: PlayoffGame | null) {
+  const seed = Object.fromEntries(r.teams.map((t) => [t.team, t.seed]));
+  const ws = r.rounds.flatMap((x) => x.weeks);
+  if (r.status === "upcoming") {
+    const left = r.regular.weeks - r.regular.done;
+    return drawPoster({
+      title: "Playoff yarışı", width: 1080,
+      subtitle: `Playoff: ${weeksText(ws)} · ${r.size ? `${r.size} takım` : "takım sayısı okunmadı"} · normal sezonda ${left} hafta kaldı`,
+      sections: [{
+        heading: "Bugünkü sıralamayla",
+        columns: [{ label: "#", w: 0.6, align: "c" }, { label: "Takım", w: 3.6, align: "l" }, { label: "Rekor", w: 1.4 }, { label: "Oran", w: 1 },
+          ...(r.size ? [{ label: "Playoff hattına", w: 1.5 }] : [])],
+        rows: r.teams.map((t) => [
+          { pill: true, text: String(t.seed) },
+          { team: t.team, text: t.name, sub: r.size ? (t.seed <= r.byes ? "ilk turda bay" : t.seed <= r.size ? "playoff hattının üstünde" : undefined) : undefined },
+          rec(t.record), pct(recPct(t.record)), ...(r.size ? [gapText(t.line_gap)] : []),
+        ]),
+        rowBg: r.teams.map((t) => (r.size && t.seed <= r.size ? "#eef8f1" : undefined)),
+        note: "Sıra: normal sezon H2H kategori oranı" + (r.size ? " · hatta fark: playoff'un son takımıyla ya da ilk dışarıda kalanla kategori galibiyeti farkı" : ""),
+      }],
+      footer: `Normal sezonun ${r.regular.done}/${r.regular.weeks} haftası tamamlandı · tahmin değil, bugünkü tablo`,
+    }, await allLogos());
+  }
+
+  const sc = (g: PlayoffGame, t: string) => (g.score ? String(t === g.a ? g.score.W : g.score.L) : "–");
+  const games = new Map(r.games.map((g) => [g.id, g]));
+  const box = (g: PlayoffGame): PBracketBox => ({
+    hl: !!game && g.id === game.id,
+    teams: [g.a, g.b].map((t) => ({ team: t, text: store.teamName[t] ?? t, seed: String(seed[t]), score: sc(g, t),
+      win: g.winner === t, muted: !!g.winner && g.winner !== t })),
+  });
+  const columns: PBracketColumn[] = bracketColumns(r).map(({ round, nodes }) => ({
+    label: round.label, sub: weeksText(round.weeks) + (round.done ? "" : round.started ? " · sürüyor" : ""),
+    boxes: nodes.map((x): PBracketBox => (!x ? { teams: [] }
+      : x.bye ? { teams: [{ team: x.bye, text: store.teamName[x.bye] ?? x.bye, seed: String(seed[x.bye]) }], tag: "bay" }
+      : box(games.get(x.game!)!))),
+  }));
+  if (r.status === "done" && r.champion) {
+    columns.push({ label: "Şampiyon", sub: store.season.label, boxes: [{ hl: true, tag: "", teams: [{ team: r.champion, text: store.teamName[r.champion] ?? r.champion, seed: String(seed[r.champion]), win: true }] }] });
+  }
+  const sections: PSection[] = [{ heading: "Eşleşme ağacı", columns: [], rows: [], bracket: columns }];
+
+  const others = r.games.filter((g) => g.kind !== "winners");
+  if (others.length) {
+    sections.push({
+      heading: "Sıralama maçları",
+      columns: [{ label: "Maç", w: 1.6, align: "l" }, { label: "Hafta", w: 0.9 }, { label: "Takım", w: 3, align: "l" }, { label: "Skor", w: 1, align: "c" }, { label: "Takım", w: 3, align: "l" }],
+      rows: others.map((g) => [
+        { text: g.label, bold: true, sub: g.kind === "consolation" ? "playoff dışı" : undefined },
+        weeksText(g.weeks), { team: g.a, text: store.teamName[g.a], color: g.winner && g.winner !== g.a ? TONE.muted : undefined },
+        { text: g.score ? `${g.score.W}-${g.score.L}${g.score.T ? "-" + g.score.T : ""}` : "–", bold: true },
+        { team: g.b, text: store.teamName[g.b], color: g.winner && g.winner !== g.b ? TONE.muted : undefined },
+      ]),
+    });
+  }
+
+  sections.push({
+    heading: r.status === "done" ? "Son sıralama" : "Sıralama (playoff sürüyor)",
+    columns: [{ label: "Sıra", w: 0.8, align: "c" }, { label: "Takım", w: 3.4, align: "l" }, { label: "Normal sezon", w: 1.4 },
+      { label: "Playoff maçları", w: 1.4 }, { label: "Playoff kategori", w: 1.5 }, { label: "Değişim", w: 1 }],
+    rows: r.teams.map((t) => {
+      const played = t.games[0] + t.games[1] + t.games[2] > 0;
+      return [
+        t.place ? { pill: true, text: String(t.place) } : { text: `${t.places[0]}–${t.places[1]}`, color: TONE.muted },
+        { team: t.team, text: t.name, sub: !t.playoff ? "playoff dışı" : t.bye ? "ilk turda bay" : undefined },
+        { text: `${t.seed}.`, bold: true, sub: rec(t.record) },
+        played ? rec(t.games) : "–", played ? rec(t.cats) : "–",
+        t.place ? trend(t.seed - t.place) : "",
+      ];
+    }),
+    rowBg: r.teams.map((t) => (t.place === 1 ? "#fff6d6" : undefined)),
+    note: "Normal sezon: H2H kategori sırası (playoff takımları önde) · değişim: normal sezon sırasına göre",
+  });
+
+  if (game?.categories) {
+    const A = store.teamName[game.a], B = store.teamName[game.b];
+    sections.push({
+      heading: `${game.label} · ${weeksText(game.weeks)}: ${A} ${sc(game, game.a)}–${sc(game, game.b)} ${B}`,
+      columns: [{ label: "Takım", w: 3, align: "l" }, ...game.categories.map((c) => ({ label: catByKey(c.key)?.label ?? c.key, w: 1, align: "c" as const }))],
+      rows: [game.a, game.b].map((t, i) => [
+        { team: t, text: store.teamName[t] },
+        ...game.categories!.map((c): Cell => {
+          const won = i === 0 ? c.result === "W" : c.result === "L";
+          return { text: fmt(c.key, i === 0 ? c.a : c.b, "total"), bold: won, bg: won ? "#e9f3ff" : undefined };
+        }),
+      ]),
+      note: "Mavi: kategoriyi kazanan",
+    });
+  }
+
+  const ch = r.champion ? r.teams.find((t) => t.team === r.champion) : null;
+  const fin = r.games.find((g) => g.kind === "winners" && g.places[0] === 1 && g.places[1] === 2);
+  const cur = r.rounds.find((x) => x.started && !x.done) ?? r.rounds.find((x) => !x.started);
+  const who = (t: string | null, k: string, tone: "good" | "plain") => {
+    const x = t ? r.teams.find((y) => y.team === t) : null;
+    return { k, v: x?.name ?? "–", s: x ? `normal sezon ${x.seed}. · ${rec(x.record)}` : "", tone };
+  };
+  return drawPoster({
+    title: "Playoff", width: 1280,
+    subtitle: r.status === "done" && ch
+      ? `Şampiyon: ${ch.name} · ${r.size} takım, ${weeksText(ws)}`
+      : `${cur ? `${cur.label} (${weeksText(cur.weeks)})` : "Sürüyor"} · ${r.size ?? "?"} takım`,
+    tiles: r.status === "done"
+      ? [
+        { ...who(r.champion, "Şampiyon", "good"), s: ch ? `normal sezon ${ch.seed}.${fin?.score ? ` · final ${Math.max(fin.score.W, fin.score.L)}-${Math.min(fin.score.W, fin.score.L)}` : ""}` : "" },
+        who(r.runner_up, "İkinci", "plain"), who(r.third, "Üçüncü", "plain"),
+      ]
+      : undefined,
+    sections,
+    footer: "Skorlar Yahoo'nun haftalık toplamlarından, kategori kategori · sıra maçlarla belirlenir, maçı olmayanlar arasında normal sezon sırası",
+  }, await allLogos());
+}
+
+/** Every old season's champions, and per manager: titles, finals and playoff record. */
+export async function playoffHistoryPoster(h: PlayoffHistory) {
+  const urls: Record<string, string | null> = {};
+  const key = (lid: string, w: PlayoffWho) => { const k = `h${lid}:${w.team}`; urls[k] = w.logo; return k; };
+  const cell = (lid: string, w: PlayoffWho | null, sub?: string): Cell => (w
+    ? { team: key(lid, w), text: w.name, sub: [h.by === "manager" ? w.manager : "", sub].filter(Boolean).join(" · ") || undefined } : "–");
+  for (const row of h.rows) urls[row.logo_key] = row.logo;
+  // built first: the cells fill `urls` with the pictures they need
+  const spec: PosterSpec = {
+    title: "Playoff geçmişi", width: 1280,
+    // every season: the league's name without the season on screen
+    league: store.league.name.replace(/ · \d{4}-\d{2} sezonu$/, ""),
+    subtitle: `${h.seasons.length} sezon · şampiyonlar ve ${h.by === "manager" ? "menajer" : "takım"} bazında playoff karnesi`,
+    sections: [{
+      heading: "Şampiyonlar",
+      columns: [{ label: "Sezon", w: 1, align: "l" }, { label: "Şampiyon", w: 3, align: "l" }, { label: "Final", w: 0.9, align: "c" },
+        { label: "İkinci", w: 2.6, align: "l" }, { label: "Üçüncü", w: 2.6, align: "l" }, { label: "Normal sezon lideri", w: 2.6, align: "l" }],
+      rows: h.seasons.map((s) => [
+        { text: s.label, bold: true }, cell(s.league_id, s.champion, s.champion ? `${s.champion.seed}. sıradan` : undefined),
+        { text: s.final ? `${s.final.W}-${s.final.L}${s.final.T ? "-" + s.final.T : ""}` : "–", bold: true },
+        cell(s.league_id, s.runner_up), cell(s.league_id, s.third),
+        cell(s.league_id, s.leader, s.leader?.place ? `playoff'u ${s.leader.place}. bitirdi` : undefined),
+      ]),
+    }, {
+      heading: h.by === "manager" ? "Menajerler" : "Takımlar",
+      columns: [{ label: "#", w: 0.6, align: "c" }, { label: h.by === "manager" ? "Menajer" : "Takım", w: 3, align: "l" },
+        { label: "Şampiyonluk", w: 1.3 }, { label: "Final", w: 0.9 }, { label: "İlk 3", w: 0.9 }, { label: "Playoff", w: 1.1 },
+        { label: "Maç rekoru", w: 1.3 }, { label: "Kategori", w: 1.3 }, { label: "En iyi", w: 0.9 }],
+      rows: h.rows.map((row, i) => [
+        { pill: true, text: String(i + 1) },
+        { team: row.logo_key, text: row.label, sub: h.by === "manager" ? row.name : undefined },
+        { text: String(row.titles || "–"), bold: true, color: row.titles ? TONE.good : TONE.muted },
+        String(row.finals || "–"), String(row.podiums || "–"), `${row.appearances}/${row.seasons}`,
+        ...(row.games.some(Boolean) ? [{ text: rec(row.games), sub: pct(recPct(row.games)) }, rec(row.cats)] : ["–", "–"]), row.best ? `${row.best}.` : "–",
+      ]),
+      note: "Playoff: playoff'a kaldığı sezon / okunan sezon · maç ve kategori rekoru playoff takımları arasındaki maçlardan (sıralama maçları dahil)",
+    }],
+    footer: "Biten sezonların playoff'ları · Yahoo'nun haftalık toplamlarından, kategori kategori",
+  };
+  return drawPoster(spec, await loadLogoUrls(urls));
 }

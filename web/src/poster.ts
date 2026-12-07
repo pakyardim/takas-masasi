@@ -16,7 +16,15 @@ export interface PSection {
   heading?: string; note?: string; columns: PColumn[]; rows: Cell[][]; rowBg?: (string | undefined)[];
   /** a place-by-week line (1st at the top) drawn instead of the table */
   chart?: { n: number; points: { label: string; rank: number }[] };
+  /** a playoff bracket drawn instead of the table */
+  bracket?: PBracketColumn[];
 }
+/** One team in a bracket box. */
+export interface PBracketTeam { team?: string; text: string; seed?: string; score?: string; win?: boolean; muted?: boolean }
+/** A game (two teams), a bye or the champion (one team), or a game not known yet (none). */
+export interface PBracketBox { teams: PBracketTeam[]; tag?: string; hl?: boolean }
+/** One round: its boxes top to bottom; a box sits between the two it comes from. */
+export interface PBracketColumn { label: string; sub?: string; boxes: PBracketBox[] }
 export interface PTile { k: string; v: string; s?: string; tone?: "good" | "bad" | "plain" }
 export interface PosterSpec {
   title: string; subtitle: string; footer: string; width?: number;
@@ -29,6 +37,8 @@ export interface PosterSpec {
 
 export const TONE = { good: C.win, bad: C.lossText, muted: C.muted, brand: C.brand, flip: "#fff6d6" };
 const M = 44, HEAD_H = 204, TH = 44, TILE_H = 112, PAD = 12, CHART_H = 260;
+const BK_HEAD = 50, BK_SLOT = 104, BK_ROW = 40;
+const bracketH = (cols: PBracketColumn[]) => BK_HEAD + Math.max(1, ...cols.map((c) => c.boxes.length)) * BK_SLOT;
 const norm = (c: Cell): PCell => (c == null ? { text: "–", color: C.muted } : typeof c === "object" ? c : { text: String(c) });
 const rowH = (rows: Cell[][]) => (rows.some((r) => r.some((c) => typeof c === "object" && c !== null && (c.sub || c.bar != null))) ? 60 : 50);
 
@@ -40,7 +50,7 @@ export function drawPoster(spec: PosterSpec, logos: Logos = {}): HTMLCanvasEleme
   let H = HEAD_H + 28;
   if (spec.tiles?.length) H += TILE_H + 24;
   if (spec.bullets?.items.length) H += 34 + spec.bullets.items.length * 30 + 22;
-  for (const s of spec.sections) H += (s.heading ? 46 : 0) + (s.chart ? CHART_H : TH + s.rows.length * rowH(s.rows)) + (s.note ? 30 : 0) + 26;
+  for (const s of spec.sections) H += (s.heading ? 46 : 0) + (s.bracket ? bracketH(s.bracket) : s.chart ? CHART_H : TH + s.rows.length * rowH(s.rows)) + (s.note ? 30 : 0) + 26;
   const footY = H;
   H += 70;
 
@@ -89,9 +99,10 @@ export function drawPoster(spec: PosterSpec, logos: Logos = {}): HTMLCanvasEleme
       ctx.fillText(s.heading, M, y + 20);
       y += 46;
     }
-    if (s.chart) {
-      drawRankChart(ctx, s.chart, M, y, inner, CHART_H);
-      y += CHART_H;
+    if (s.chart || s.bracket) {
+      if (s.bracket) drawBracket(ctx, s.bracket, logos, M, y, inner);
+      else drawRankChart(ctx, s.chart!, M, y, inner, CHART_H);
+      y += s.bracket ? bracketH(s.bracket) : CHART_H;
       if (s.note) {
         ctx.textAlign = "left"; ctx.fillStyle = C.muted;
         ctx.fillText(fit(ctx, s.note, inner, 14, 500, 10), M, y + 18);
@@ -196,4 +207,65 @@ function drawRankChart(ctx: Ctx, ch: NonNullable<PSection["chart"]>, x0: number,
   }
   ctx.textAlign = "left"; ctx.fillStyle = C.text; ctx.font = `900 20px ${FONT}`;
   ctx.fillText(`${pts[last].rank}.`, px(last) + 14, py(pts[last].rank));
+}
+
+/** Rounds side by side; each box centred between the two it comes from, joined by lines. */
+function drawBracket(ctx: Ctx, cols: PBracketColumn[], logos: Logos, x0: number, y0: number, w: number) {
+  const gap = 40, cw = (w - gap * (cols.length - 1)) / cols.length;
+  const top = y0 + BK_HEAD, H = Math.max(1, ...cols.map((c) => c.boxes.length)) * BK_SLOT;
+  const centers: number[][] = [];
+  cols.forEach((c, ci) => {
+    const x = x0 + ci * (cw + gap);
+    ctx.textAlign = "left"; ctx.fillStyle = C.text;
+    ctx.fillText(fit(ctx, c.label, cw, 18, 900, 12), x, y0 + 12);
+    if (c.sub) { ctx.fillStyle = C.muted; ctx.fillText(fit(ctx, c.sub, cw, 13, 600, 10), x, y0 + 33); }
+    centers[ci] = c.boxes.map((b, i) => {
+      const cy = top + ((i + 0.5) * H) / c.boxes.length;
+      const bh = Math.max(1, b.teams.length) * BK_ROW, by = cy - bh / 2;
+      if (!b.teams.length) {
+        ctx.save(); ctx.setLineDash([6, 5]); rr(ctx, x, by, cw, bh, 10, C.white, C.line, 2); ctx.restore();
+        ctx.textAlign = "center"; ctx.fillStyle = C.muted; ctx.font = `600 14px ${FONT}`;
+        ctx.fillText("belli değil", x + cw / 2, cy);
+        return cy;
+      }
+      rr(ctx, x, by, cw, bh, 10, C.white, b.hl ? C.brand : C.line, b.hl ? 3 : 2);
+      b.teams.forEach((t, j) => {
+        const ry = by + j * BK_ROW, my = ry + BK_ROW / 2;
+        if (t.win) rr(ctx, x + 3, ry + 3, cw - 6, BK_ROW - 6, 7, "#e9f3ff");
+        if (j) { ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, ry); ctx.lineTo(x + cw, ry); ctx.stroke(); }
+        let tx = x + 10;
+        if (t.seed) {
+          ctx.textAlign = "right"; ctx.fillStyle = C.muted; ctx.font = `700 13px ${FONT}`;
+          ctx.fillText(t.seed, x + 28, my);
+          tx = x + 36;
+        }
+        const img = t.team ? logos[t.team] : undefined;
+        if (img) { circleLogo(ctx, img, tx + 13, my, 13, C.line, 1.5); tx += 34; }
+        const right = t.score ?? (b.teams.length === 1 ? b.tag : undefined);
+        let end = x + cw - 12;
+        if (right) {
+          ctx.textAlign = "right";
+          ctx.fillStyle = t.score ? (t.muted ? C.muted : C.text) : C.muted;
+          ctx.font = t.score ? `900 19px ${FONT}` : `700 13px ${FONT}`;
+          ctx.fillText(right, end, my);
+          end -= ctx.measureText(right).width + 12;
+        }
+        ctx.textAlign = "left"; ctx.fillStyle = t.muted ? C.muted : C.text;
+        ctx.fillText(fit(ctx, t.text, end - tx, 16, t.win ? 800 : 600, 10), tx, my);
+      });
+      return cy;
+    });
+  });
+  // a box joins the two before it (or the one before it: the champion after the final)
+  ctx.strokeStyle = "#c9ced4"; ctx.lineWidth = 2;
+  for (let ci = 0; ci + 1 < cols.length; ci++) {
+    const a = centers[ci], b = centers[ci + 1];
+    const x1 = x0 + ci * (cw + gap) + cw, x2 = x1 + gap, xm = x1 + gap / 2;
+    const from = (j: number) => (a.length === b.length ? [j] : a.length === 2 * b.length ? [2 * j, 2 * j + 1] : []);
+    b.forEach((cy, j) => {
+      for (const k of from(j)) {
+        ctx.beginPath(); ctx.moveTo(x1, a[k]); ctx.lineTo(xm, a[k]); ctx.lineTo(xm, cy); ctx.lineTo(x2, cy); ctx.stroke();
+      }
+    });
+  }
 }

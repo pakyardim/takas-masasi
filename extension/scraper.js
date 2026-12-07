@@ -166,12 +166,15 @@
     const po = Object.entries(kv).find(([k, v]) => /playoff/i.test(k) && /Weeks?\s+\d+/i.test(v));
     const tail = po ? po[1].slice(po[1].search(/Weeks?\s+\d/i)).split(/[(;]|teams?/i)[0] : "";
     const playoff_weeks = [...tail.matchAll(/\d+/g)].map((m) => +m[0]).filter((w) => w > 0 && w < 40);
+    // "(6 teams)": how many teams make the playoffs
+    const nTeams = po ? +(po[1].match(/(\d+)\s*teams?/i) || [])[1] : NaN;
     return {
       name: kv["League Name"],
       scoring_type: kv["Scoring Type"],
       roster_positions: (kv["Roster Positions"] || "").split(",").map(clean),
       categories: cats,
       playoff_weeks,
+      ...(nTeams > 1 ? { playoff_teams: nTeams } : {}),
     };
   }
 
