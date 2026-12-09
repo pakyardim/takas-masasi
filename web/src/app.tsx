@@ -9,6 +9,7 @@ import { Standings } from "./tabs/Standings";
 import { Trade } from "./tabs/Trade";
 import { Injuries } from "./tabs/Injuries";
 import { Playoffs } from "./tabs/Playoffs";
+import { Leaders } from "./tabs/Leaders";
 import { WhatIf } from "./tabs/WhatIf";
 
 const TABS: { id: string; label: string; view: ComponentType }[] = [
@@ -17,6 +18,7 @@ const TABS: { id: string; label: string; view: ComponentType }[] = [
   { id: "power", label: "Güç Sıralaması", view: Power },
   { id: "standings", label: "Puan Durumu", view: Standings },
   { id: "playoffs", label: "Playoff", view: Playoffs },
+  { id: "leaders", label: "Kategori Liderleri", view: Leaders },
   { id: "injuries", label: "Sakatlıklar", view: Injuries },
   { id: "draft", label: "Draft", view: Draft },
   { id: "moves", label: "Transferler", view: Moves },

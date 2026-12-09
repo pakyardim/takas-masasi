@@ -297,3 +297,14 @@ button.linkish:hover { text-decoration: underline; }
 .bk-col.champ { flex: 0 1 220px; }
 tr.cutline td { border-top: 2px dashed var(--brand); }
 td.loss .pl-name { color: var(--muted); }
+
+/* category leaders */
+.leaders-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 14px; }
+.leaders-grid > * { min-width: 0; }
+.leaders-grid .card { margin: 0; }
+.leaders-grid h3 { margin: 0 0 8px; }
+.leaders-grid th, .leaders-grid td { padding: 6px 7px; }
+.leaders-grid td.lead-team { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.lead-sub { display: block; color: var(--muted); font-size: 11px; }
+.mgr-table td .rank-pill { margin-left: 4px; font-size: 11px; }
+.lead-teams { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 2px 0; align-items: center; }

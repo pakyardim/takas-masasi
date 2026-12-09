@@ -4,7 +4,7 @@ import { drawPoster, TONE, type Cell, type PBracketBox, type PBracketColumn, typ
 import { loadLogos, loadLogoUrls } from "./share";
 import { catByKey, dayLong, fmt, num, pct, pname, rec, RES, scoreText, signed, store } from "./store";
 import type {
-  DraftPick, DraftReport, Edit, InjuryReport, MovesReport, PlayerProfile, PlayoffGame, PlayoffReport, Power, Standings, StandingsTeam, TeamProfile, Versus, WeekData, WhatIfResult,
+  DraftPick, DraftReport, Edit, InjuryReport, LeadersReport, ManagerLeaders, MovesReport, PlayerProfile, PlayoffGame, PlayoffReport, Power, Standings, StandingsTeam, TeamProfile, Versus, WeekData, WhatIfResult,
 } from "./types";
 import { playerFacts, playerSub, PROFILE_NOTE, teamFacts, teamSub, type Fact, type FactSection } from "./profileFacts";
 import { recPct, type AllTime, type PlayoffHistory, type PlayoffWho } from "./engine/history";
@@ -494,4 +494,82 @@ export async function playoffHistoryPoster(h: PlayoffHistory) {
     footer: "Biten sezonların playoff'ları · Yahoo'nun haftalık toplamlarından, kategori kategori",
   };
   return drawPoster(spec, await loadLogoUrls(urls));
+}
+
+// ---------------------------------------------------------------- category leaders
+const LEADER_PERIOD: Record<LeadersReport["period"], string> = { season: "Sezon", last30: "Son 30 gün", last14: "Son 14 gün", last7: "Son 7 gün" };
+
+export async function leadersPoster(r: LeadersReport) {
+  const me = store.league.my_team;
+  const v = (c: LeadersReport["cats"][number], x: number) => (c.ratio ? fmt(c.key, x) : x.toFixed(1));
+  const top = r.cats.map((c) => ({ c, x: c.rows[0] })).filter((t) => t.x);
+  // how many first places each fantasy team's players hold
+  const firsts = new Map<string, number>();
+  for (const t of top) if (t.x.owner) firsts.set(t.x.owner, (firsts.get(t.x.owner) ?? 0) + 1);
+  const most = [...firsts].sort((a, b) => b[1] - a[1])[0];
+  const lead = new Map<string, number>();
+  for (const c of r.cats) if (c.teams[0]) lead.set(c.teams[0].team, (lead.get(c.teams[0].team) ?? 0) + 1);
+  const leadMost = [...lead].sort((a, b) => b[1] - a[1])[0];
+  const cell = (c: LeadersReport["cats"][number], i: number): Cell => {
+    const x = c.rows[i];
+    if (!x) return "–";
+    const p = store.players[x.key];
+    return { text: p?.name ?? x.key, bold: true, bg: x.owner && x.owner === me ? "#eef4ff" : undefined,
+      sub: `${v(c, x.value)} · ${x.owner ? store.teamName[x.owner] ?? "" : "serbest"}` };
+  };
+  return drawPoster({
+    title: "Kategori Liderleri", width: 1480,
+    subtitle: `${LEADER_PERIOD[r.period]} · maç başı · ${r.scope === "all" ? "ligdeki tüm oyuncular" : "kadrolu oyuncular"} · en az ${r.min_gp} maç`,
+    tiles: [
+      { k: "En çok 1.lik", v: most ? store.teamName[most[0]] ?? most[0] : "–", s: most ? `${most[1]} kategoride lider oyuncu` : "", tone: "plain" },
+      { k: "Takımlarda en çok liderlik", v: leadMost ? store.teamName[leadMost[0]] ?? leadMost[0] : "–", s: leadMost ? `${leadMost[1]} kategoride sezon toplamında 1.` : "", tone: "plain" },
+      { k: "Sıralamaya giren", v: String(r.pool), s: `oyuncu · ${r.min_gp}+ maç`, tone: "plain" },
+    ],
+    sections: [{
+      columns: [{ label: "Kategori", w: 1.1, align: "l" }, { label: "1.", w: 2.6, align: "l" }, { label: "2.", w: 2.6, align: "l" },
+        { label: "3.", w: 2.6, align: "l" }, { label: "Takım lideri", w: 2.6, align: "l" }],
+      rows: r.cats.map((c) => [{ text: c.label, bold: true, sub: c.higher ? undefined : "az olan iyi" }, cell(c, 0), cell(c, 1), cell(c, 2),
+        c.teams[0] ? { team: c.teams[0].team, text: store.teamName[c.teams[0].team], sub: c.teams[0].value === null ? undefined : fmt(c.key, c.teams[0].value, "total") } : "–"]),
+    }],
+    footer: "Yüzde kategorilerinde ortanca deneme sayısı, top kaybında ortanca süre şartı var · takım: oyuncunun fantasy takımı · takım lideri: sezon toplamı",
+  }, await allLogos());
+}
+
+/** The fantasy teams category by category (the "Menajerler" view of the leaders page). */
+export async function managerLeadersPoster(m: ManagerLeaders, cats: LeadersReport["cats"]) {
+  const me = store.league.my_team;
+  const label = (k: string) => cats.find((c) => c.key === k)?.label ?? k;
+  const best = m.teams[0];
+  const most = [...m.teams].sort((a, b) => b.firsts - a.firsts || a.avg_rank - b.avg_rank)[0];
+  const recText = (r: [number, number, number]) => `${r[0]}-${r[1]}${r[2] ? `-${r[2]}` : ""}`;
+  return drawPoster({
+    title: "Kategori Liderleri: Menajerler", width: 1900,
+    subtitle: `Sezon toplamı ve kategorideki sırası${m.weeks ? ` · ${m.weeks} haftanın kategori rekoru` : ""}`,
+    tiles: [
+      { k: "En iyi ortalama sıra", v: best ? store.teamName[best.team] : "–", s: best ? `ortalama ${best.avg_rank.toFixed(1)}. · ${best.firsts} kategoride 1.` : "", tone: "plain" },
+      { k: "En çok 1.lik", v: most ? store.teamName[most.team] : "–", s: most ? `${most.firsts} kategori` : "", tone: "plain" },
+      { k: "Biten hafta", v: String(m.weeks), s: m.total_weeks > m.weeks ? "sezon toplamına süren hafta da dahil" : `${cats.length} kategori`, tone: "plain" },
+    ],
+    sections: [
+      {
+        heading: "Kategori kategori",
+        columns: [{ label: "#", w: 0.5, align: "c" }, { label: "Takım", w: 3.2, align: "l" }, { label: "Ort. sıra", w: 1 }, { label: "1.lik", w: 0.8 },
+          ...cats.map((c) => ({ label: c.label, w: 1.15 }))],
+        rows: m.teams.map((t, i) => [{ pill: true, text: String(i + 1) }, team(t.team), { text: t.avg_rank.toFixed(1), bold: true }, t.firsts ? String(t.firsts) : "–",
+          ...cats.map((c): Cell => {
+            const x = t.cats[c.key];
+            if (!x || x.value === null) return "–";
+            return { text: fmt(c.key, x.value, "total"), bold: x.rank === 1, bg: x.rank === 1 ? "#e6f6ec" : undefined,
+              sub: `${x.rank}.${m.weeks ? ` · ${recText(x.rec)}` : ""}` };
+          })]),
+        rowBg: m.teams.map((t) => (t.team === me ? "#eef4ff" : undefined)),
+      },
+      ...(m.best_weeks.length ? [{
+        heading: "Haftalık rekorlar",
+        columns: [{ label: "Kategori", w: 1.4, align: "l" as const }, { label: "Takım", w: 4, align: "l" as const }, { label: "Hafta", w: 1 }, { label: "Değer", w: 1.4 }],
+        rows: m.best_weeks.map((b) => [{ text: label(b.key), bold: true }, team(b.team), String(b.week), { text: fmt(b.key, b.value, "total"), bold: true }]),
+      }] : []),
+    ],
+    footer: `Sıra: takımlar arasında o kategorideki yeri (rotisserie gibi; top kaybında az olan önde) · alt satır: o kategoride haftalık eşleşmelerdeki G-M(-B) · rekor: bitmiş normal sezon haftaları`,
+  }, await allLogos());
 }

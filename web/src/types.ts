@@ -91,6 +91,8 @@ export interface StandingsTeam {
 }
 export interface Standings {
   available: boolean; teams: StandingsTeam[]; n: number; weeks_done: number[]; last_day: string; point_values: Record<string, number>;
+  /** weeks in the season totals (the running one too) */
+  weeks_total?: number[];
   /** old seasons: Yahoo's own standings page (its final table) */
   yahoo?: Record<string, { rank: number; record?: Rec }>;
 }
@@ -181,6 +183,41 @@ export interface PlayoffReport {
   champion: string | null; runner_up: string | null; third: string | null;
   /** regular-season weeks in all and finished */
   regular: { weeks: number; done: number };
+}
+
+// ---- category leaders
+export interface LeaderRow {
+  rank: number; key: string; owner: string | null; gp: number;
+  /** per game; ratio categories: the share (with made / attempted per game) */
+  value: number; made?: number; att?: number;
+}
+export interface LeaderCat {
+  key: string; label: string; higher: boolean; ratio: boolean;
+  /** who counts for this category, in words */
+  rule: string; eligible: number; rows: LeaderRow[];
+  /** fantasy teams in front over the season (season totals, as in rotisserie) */
+  teams: { team: string; value: number | null; rank: number }[];
+}
+export interface LeadersReport {
+  available: boolean;
+  period: "season" | "last30" | "last14" | "last7"; periods: LeadersReport["period"][];
+  /** all: the league's player list (free agents too, season only); rostered: players on a roster */
+  scope: "all" | "rostered";
+  min_gp: number; max_gp: number; pool: number;
+  cats: LeaderCat[]; info: Players;
+  /** finished weeks behind the team leaders */
+  team_weeks: number;
+  /** the fantasy teams category by category (season-long); null for a points league */
+  managers: ManagerLeaders | null;
+}
+export interface ManagerLeaders {
+  /** finished weeks behind the records and best weeks; total_weeks: weeks in the season totals */
+  weeks: number; total_weeks: number;
+  /** best average place first */
+  teams: { team: string; firsts: number; avg_rank: number;
+    cats: Record<string, { value: number | null; rank: number; rec: [number, number, number] }> }[];
+  /** each category's best single week (TO: the fewest) */
+  best_weeks: { key: string; team: string; week: number; value: number }[];
 }
 
 // ---- profiles (popup when a player or team name is clicked)

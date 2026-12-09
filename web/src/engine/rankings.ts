@@ -23,7 +23,7 @@ const pct = (r: Rec) => { const n = r[0] + r[1] + r[2]; return n ? (r[0] + 0.5 *
 const IDX = { W: 0, L: 1, T: 2 } as const;
 const FLIP = { W: "L", L: "W", T: "T" } as const;
 
-class Context {
+export class Context {
   readonly league: EngineLeague;
   readonly teams: string[];
   readonly names: Record<string, string>;

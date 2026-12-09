@@ -21,9 +21,11 @@ Uygulama **statik bir site**: lig verisini tek bir dosyadan (`data/league.json`)
 5. **Playoff:** Eşleşme ağacı (bay geçenlerle), her playoff maçının kategori kategori skoru, sıralama maçları (3.lük, 5.lik, teselli) ve son sıralama.
    - playoff başlamadan önce: bugünkü sıralamayla playoff hattı ve hatta kategori galibiyeti farkı
    - **Playoff geçmişi:** okunmuş eski sezonların şampiyonları, finalleri ve menajer bazında şampiyonluk, final, playoff rekoru
-6. **Draft:** Her seçimin bugüne kadarki değeri, takımların draft sıralaması.
-7. **Transferler:** Serbest oyuncu eklemelerinin ve takasların, oyuncunun yeni takımında ürettiği değere göre sıralaması.
-8. **Sakatlıklar:** Takım ve oyuncu bazında IL günleri, kaçırılan maçlar ve kaybedilen değer.
+6. **Kategori Liderleri:** Her kategoride maç başı en iyi 10 oyuncu (sezon ya da son 30/14/7 gün; serbest oyuncular dahil ya da yalnızca kadrolular) ve sezon toplamında o kategoride önde olan ilk 3 fantasy takımı.
+   - **Menajerler:** her takımın her kategoride sezon toplamı, takımlar arası sırası ve o kategoride haftalık eşleşmelerdeki rekoru; ortalama sıra, kategori liderleri (2. ile farkla) ve her kategorinin tek haftalık rekoru
+7. **Draft:** Her seçimin bugüne kadarki değeri, takımların draft sıralaması.
+8. **Transferler:** Serbest oyuncu eklemelerinin ve takasların, oyuncunun yeni takımında ürettiği değere göre sıralaması.
+9. **Sakatlıklar:** Takım ve oyuncu bazında IL günleri, kaçırılan maçlar ve kaybedilen değer.
 
 **Eski sezonlar:** Üstteki **Sezon** seçicisinden okunmuş bir eski sezon seçilince bütün sekmeler o sezonu gösterir (Güç Sıralaması hariç; o bugünkü kadroları kullanır). Eski sezonda tablolar playoff hariç normal sezonu kapsar (playoff'lar Playoff sekmesinde), haftalık toplamlar Yahoo'nun resmi rakamlarıdır, Puan Durumu'nda Yahoo'nun kendi sırası da görünür. Takas Analizi sezon sonu kadroları ve sezon ortalamalarıyla çalışır. Seçim adreste durur (`?sezon=2025`), bağlantı paylaşılabilir.
 
@@ -158,6 +160,7 @@ npm run build      # tip kontrolü + derleme
 | `web/src/engine/analysis.ts`, `rankings.ts`   | Draft/transfer değerleri, güç sıralaması, puan durumu                                    |
 | `web/src/engine/history.ts`                   | Eski sezonların listesi, "Tüm sezonlar" tablosu ve playoff geçmişi                       |
 | `web/src/engine/playoffs.ts`                  | Playoff eşleşme ağacı, maç skorları ve son sıralama                                      |
+| `web/src/engine/leaders.ts`                   | Kategori liderleri (oyuncular ve menajerler)                                             |
 | `web/src/engine/api.ts`                       | Sekmelerin kullandığı sorgular                                                           |
 | `web/src/tabs/`                               | Her sekme ayrı bir bileşen                                                               |
 | `web/src/share.ts`, `poster.ts`, `posters.ts` | Paylaşılabilir görseller                                                                 |
@@ -178,4 +181,5 @@ Motor ilk olarak Python'da yazılmıştı; TypeScript'e taşınırken gerçek li
 - Geçmiş sezonlarda haftalık toplamlar Yahoo'nun maç sayfalarındaki resmi rakamlardır; günlük kutu skorlarının toplamındaki küçük düzeltme farkları burada yoktur. Tablolar playoff hariç normal sezonu kapsar: lig ayarlarında playoff haftaları okunamazsa, her takımın tam bir eşleşmesi olan haftalar normal sezon sayılır.
 - Geçmiş sezonlarda sakat gün olarak yalnızca IL yuvası sayılır: eski sayfalardaki sakatlık etiketi o günün değil bugünün durumunu gösterebilir. Oyuncunun o günkü NBA takımı okunamazsa o gün kaçırılan maç sayılmaz.
 - Playoff: eşleşmeler ve skorlar Yahoo'nun playoff haftalarındaki maçlarından ve haftalık toplamlarından gelir (eski sezonlarda playoff günleri okunmaz). Normal sezon sırası sitenin hesabıdır (H2H kategori oranı); Yahoo'nun eşitlik bozma kuralı farklı olabileceği için kimin playoff'a girdiği ve kimin bay geçtiği oynanan maçlardan okunur. Kategoride berabere biten bir playoff maçında üst sıradaki takım tur atlamış sayılır (Yahoo'nun playoff eşitlik kuralı okunmuyor). Okunmuş dört eski sezonda hesaplanan son sıralama Yahoo'nun sezon sonu sıralamasıyla birebir aynı.
+- Kategori liderleri: sıralamaya en çok maç oynayanın en az yarısı kadar maç oynayanlar girer. Yüzde kategorilerinde bunların ortanca deneme sayısı (maç başı), top kaybında ortanca süre de şarttır; az oynayan biri bu kategorilerde lider görünmesin diye. Son 30/14/7 gün ortalamaları yalnızca kadrodaki oyuncular için okunur, serbest oyuncular yalnızca sezon ortalamasında vardır. Eski sezonlarda yalnızca sezon ortalaması var.
 - "Tüm sezonlar" sezonları menajer adına göre birleştirir. Menajer adı Yahoo'nun takımlar sayfasından okunur; bir sezonda okunamazsa takım adına göre birleştirilir. "Yahoo sırası" Yahoo'nun o sezon için gösterdiği puan durumudur (playoff sonuçlarını içerebilir).
