@@ -94,3 +94,79 @@ def test_team_logos_downloaded_once_from_allowed_hosts(tmp_path, monkeypatch):
 
     imported.merge_import("meta", {"league_id": "1", "teams": base["teams"]})
     assert len(calls) == 1                      # same URL, file exists: not downloaded again
+
+
+def test_player_photos_downloaded_once_and_listed(tmp_path, monkeypatch):
+    monkeypatch.setattr(imported, "DATA_FILE", tmp_path / "league.json")
+    monkeypatch.setattr(imported, "PHOTO_DIR", tmp_path / "players")
+    monkeypatch.setattr(imported, "_shrink", lambda data, ext: (data, ext))   # no Pillow needed here
+    calls = []
+
+    class Resp:
+        status_code = 200
+        headers = {"content-type": "image/png"}
+        content = b"\x89PNG photo"
+
+    class Missing(Resp):
+        status_code = 404
+
+    def fake_get(url, **kw):
+        calls.append(url)
+        return Missing() if "gone" in url else Resp()
+
+    monkeypatch.setattr(imported.requests, "get", fake_get)
+    base, _ = _payloads()
+    orig = "https://s.yimg.com/xe/i/us/sp/v/nba_cutout/players_l/20251020/10.png"
+    base["players"]["10"]["image"] = "https://s.yimg.com/iu/api/res/1.2/abc/YXBwaWQ9eXNwb3J0cw--/" + orig
+    base["players"]["11"]["image"] = "https://s.yimg.com/dh/ap/default/140828/silhouette@2x.png"   # no photo
+    base["players"]["20"]["image"] = "https://evil.example.com/20.png"
+    imported.merge_import("base", base)
+
+    assert calls == [orig]                                  # the original behind the resizer, only Yahoo's
+    store = imported.load()
+    assert store["photos"] == {"10": {"url": orig, "file": "10.png", "v": store["photos"]["10"]["v"]}}
+    assert "image" not in store["players"]["10"]
+    assert (tmp_path / "players" / "10.png").read_bytes() == b"\x89PNG photo"
+    import json
+    assert json.loads((tmp_path / "players" / "index.json").read_text()) == {"10": f"10.png?v={store['photos']['10']['v']}"}
+
+    imported.merge_import("base", base)
+    assert len(calls) == 1                                  # same picture, file there: not again
+
+    base["players"]["11"]["image"] = "https://s.yimg.com/xe/gone/11.png"
+    imported.merge_import("base", base)
+    imported.merge_import("base", base)
+    assert calls.count("https://s.yimg.com/xe/gone/11.png") == 1   # a failed one is not retried
+
+
+def test_photo_source_takes_the_original_from_yahoo_resizer_urls():
+    orig = "https://s.yimg.com/xe/i/us/sp/v/nba_cutout/players_l/10222026/5754.png"
+    assert imported.photo_source("https://s.yimg.com/iu/api/res/1.2/Kag--~C/YXBwaWQ9eXNwb3J0cztoPTYw/" + orig) == orig
+    assert imported.photo_source("https://s.yimg.com/iu/api/res/1.2/abc--/" + orig) == orig
+    assert imported.photo_source(orig) == orig
+    assert imported.photo_source("https://example.com/x/" + orig) == orig   # the original is what is fetched
+    assert imported.photo_source("https://s.yimg.com/dh/ap/default/140828/silhouette@2x.png") is None
+    assert imported.photo_source("https://example.com/a.png") is None
+
+
+def test_photos_from_nba_team_lists_are_stored_and_reported(tmp_path, monkeypatch):
+    monkeypatch.setattr(imported, "DATA_FILE", tmp_path / "league.json")
+    monkeypatch.setattr(imported, "PHOTO_DIR", tmp_path / "players")
+    monkeypatch.setattr(imported, "_shrink", lambda data, ext: (data, ext))
+    got = []
+
+    class Resp:
+        status_code = 200
+        headers = {"content-type": "image/png"}
+        content = b"\x89PNG"
+
+    monkeypatch.setattr(imported.requests, "get", lambda url, **kw: got.append(url) or Resp())
+    base, _ = _payloads()
+    imported.merge_import("base", base)
+    orig = "https://s.yimg.com/xe/i/us/sp/v/nba_cutout/players_l/10162026/6014.1.png"
+    imported.merge_import("photos", {"synced_at": "2026-12-14T13:00:00Z", "photos": {
+        "6014": "https://s.yimg.com/iu/api/res/1.2/c_o7--~B/YXBwaWQ9c2hhcmVk--/" + orig,
+        "7": "https://s.yimg.com/dh/ap/default/140828/silhouette@2x.png"}})
+    store = imported.load()
+    assert got == [orig] and set(store["photos"]) == {"6014"}
+    assert imported.status()["photos_at"] == "2026-12-14T13:00:00Z"

@@ -5,7 +5,7 @@ import { PosterButton } from "../PosterButton";
 import { scenarioPoster } from "../posters";
 import { Luck } from "./Luck";
 import type { AllPlay, Brief, Edit, Matchup, Player, StatLine, VersusRow, WeekData, WhatIfResult } from "../types";
-import { Empty, ErrorBox, PageHead, PlayerLabel, TableWrap, TeamLogo, TeamName, TeamOptions } from "../ui";
+import { Empty, ErrorBox, Face, PageHead, PlayerLabel, TableWrap, TeamLogo, TeamName, TeamOptions } from "../ui";
 
 export function WhatIf() {
   const lg = store.league;
@@ -236,8 +236,8 @@ function Builder({ wk, edits, setEdits }: { wk: WeekData; edits: Edit[]; setEdit
   ) : null;
   const T = store.teamName[wk.team], O = store.teamName[wk.opponent];
   const editText = (s: Edit) => s.type === "swap"
-    ? <>{pname(s.out!)} → <b>{pname(s.into!)}</b></>
-    : <><b>{pname(s.player!)}</b> · {dayLong(s.dates![0])} {s.type === "bench" ? "oynatma" : "oynat"}</>;
+    ? <><span class="face-text"><Face k={s.out} size={20} />{pname(s.out!)}</span> → <b class="face-text"><Face k={s.into} size={20} />{pname(s.into!)}</b></>
+    : <><b class="face-text"><Face k={s.player} size={20} />{pname(s.player!)}</b> · {dayLong(s.dates![0])} {s.type === "bench" ? "oynatma" : "oynat"}</>;
 
   return (
     <div class="card">
@@ -271,7 +271,7 @@ function Builder({ wk, edits, setEdits }: { wk: WeekData; edits: Edit[]; setEdit
             {hits.length > 0 && !pick && (
               <ul>{hits.map((p) => (
                 <li key={p.key} onClick={() => { setPick(p.key); setQ(p.name); setInto(""); }}>
-                  {p.name} <span class="muted small">{p.nba_team} · {p.owner ? store.teamName[p.owner] || "kadrolu" : "serbest"}</span>
+                  <span class="face-text"><Face k={p.key} size={22} />{p.name}</span> <span class="muted small">{p.nba_team} · {p.owner ? store.teamName[p.owner] || "kadrolu" : "serbest"}</span>
                 </li>
               ))}</ul>
             )}

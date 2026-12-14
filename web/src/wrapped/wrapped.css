@@ -414,3 +414,11 @@
   .wr-results i { animation: none; opacity: 1; }
   .wr-week i { animation: none; transform: none; }
 }
+
+/* ---------------------------------------------------------------- players' pictures */
+.wr-photo { display: block; object-fit: cover; object-position: top; border-radius: 50%; background: rgba(255, 255, 255, .14); }
+.wr-photo.l { width: calc(var(--u) * 26); height: calc(var(--u) * 26); box-shadow: 0 0 0 calc(var(--u) * .7) var(--accent), 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0, 0, 0, .35); }
+.wr-photo.s { flex: none; width: 1.35em; height: 1.35em; box-shadow: 0 0 0 calc(var(--u) * .35) rgba(255, 255, 255, .5); }
+.wr-with-photo { display: flex; align-items: center; gap: .35em; min-width: 0; }
+.wr-list .nm b.wr-with-photo .wr-photo.s { width: 1.5em; height: 1.5em; }
+.wr-with-photo .cut { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

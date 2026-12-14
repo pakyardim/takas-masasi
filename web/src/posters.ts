@@ -1,8 +1,8 @@
 // What goes on each tab's poster. Each function turns a report into a PosterSpec and draws it.
 import { bracketColumns } from "./engine/playoffs";
 import { drawPoster, TONE, type Cell, type PBracketBox, type PBracketColumn, type PCell, type PosterSpec, type PSection } from "./poster";
-import { loadLogos, loadLogoUrls } from "./share";
-import { catByKey, dayLong, fmt, num, pct, pname, rec, RES, scoreText, signed, store } from "./store";
+import { loadLogos, loadLogoUrls, loadPhotos, type Logos } from "./share";
+import { catByKey, dayLong, fmt, num, pct, photoUrl, pname, rec, RES, scoreText, signed, store } from "./store";
 import type {
   DraftPick, DraftReport, Edit, InjuryReport, LeadersReport, ManagerLeaders, MovesReport, PlayerProfile, PlayoffGame, PlayoffReport, Power, Standings, StandingsTeam, TeamProfile, Versus, WeekData, WhatIfResult,
 } from "./types";
@@ -11,13 +11,20 @@ import { recPct, type AllTime, type PlayoffHistory, type PlayoffWho } from "./en
 import type { WFinish, WPeer, WRank, WTrade, WrappedReport } from "./engine/wrapped";
 import * as wt from "./wrapped/text";
 
+/** Draws a poster after loading the pictures of the players in it (cells with `photo`, a "ph:" header). */
+async function draw(spec: PosterSpec, logos: Logos = {}): Promise<HTMLCanvasElement> {
+  const keys = (spec.sections ?? []).flatMap((sec) => sec.rows.flat())
+    .flatMap((c) => (c && typeof c === "object" && c.photo ? [c.photo] : []));
+  if (spec.logo?.startsWith("ph:")) keys.push(spec.logo.slice(3));
+  return drawPoster(spec, { ...logos, ...(await loadPhotos(keys)) });
+}
 const allLogos = () => loadLogos(store.league.teams.map((t) => t.key));
 const tone = (v: number, eps = 0.0001) => (v > eps ? TONE.good : v < -eps ? TONE.bad : undefined);
 const val = (v: number, d = 1): PCell => ({ text: signed(v, d), color: tone(v), bold: true });
 const team = (key: string | null | undefined, name?: string): Cell => (key ? { team: key, text: name ?? store.teamName[key] } : name ?? "–");
 const player = (k: string, name?: string): PCell => {
   const p = store.players[k];
-  return { text: name ?? p?.name ?? k, bold: true, sub: p ? [p.nba_team, (p.positions || []).join(",")].filter(Boolean).join(" - ") : undefined };
+  return { text: name ?? p?.name ?? k, bold: true, photo: k, sub: p ? [p.nba_team, (p.positions || []).join(",")].filter(Boolean).join(" - ") : undefined };
 };
 const short = (name: string) => (name.length > 11 ? name.slice(0, 10).trimEnd() + "…" : name);
 const trend = (d: number): PCell => (d > 0 ? { text: `▲${d}`, color: TONE.good, bold: true } : d < 0 ? { text: `▼${-d}`, color: TONE.bad, bold: true } : { text: "·", color: TONE.muted });
@@ -25,7 +32,7 @@ const trend = (d: number): PCell => (d > 0 ? { text: `▲${d}`, color: TONE.good
 // ---------------------------------------------------------------- power rankings
 export async function powerPoster(r: Power) {
   const w = r.weights;
-  return drawPoster({
+  return draw({
     title: "Güç Sıralaması", width: 1280,
     subtitle: `${r.weeks.length} tamamlanmış hafta · %${w.allplay * 100} herkese karşı + %${w.form * 100} form + %${w.roster * 100} kadro gücü`,
     sections: [{
@@ -86,7 +93,7 @@ export async function standingsPoster(r: Standings, order: StandingsTeam[], vers
       { text: num(t.roto.points, 1), bold: true },
     ]),
   };
-  return drawPoster({
+  return draw({
     title: "Puan Durumu", width: 1280,
     subtitle: "Aynı sezon, başka lig formatlarında nasıl görünürdü?",
     sections: [main, ...(versus?.available ? [versusSection(versus)] : []), roto],
@@ -117,7 +124,7 @@ export async function draftPoster(r: DraftReport, teamFilter: string) {
     sections.push({ heading: "En isabetli 8 seçim", columns: pickCols, rows: [...played].sort((a, b) => b.surplus - a.surplus).slice(0, 8).map(pickRow) });
     sections.push({ heading: "En çok hayal kırıklığı yaratan 8 seçim", columns: pickCols, rows: [...r.picks].sort((a, b) => a.surplus - b.surplus).slice(0, 8).map(pickRow) });
   }
-  return drawPoster({
+  return draw({
     title: "Draft Karnesi", width: 1280,
     subtitle: "Her seçimin bugüne kadarki değeri: kim iyi draft yaptı?",
     sections,
@@ -152,7 +159,7 @@ export async function movesPoster(r: MovesReport) {
       }),
     });
   }
-  return drawPoster({
+  return draw({
     title: "Transfer Karnesi", width: 1280,
     subtitle: `${r.count} işlem · ${dayLong(r.first)} – ${dayLong(r.last)}`,
     sections,
@@ -185,7 +192,7 @@ export async function scenarioPoster(wk: WeekData, r: WhatIfResult, edits: Edit[
       note: `K = ${T} kazanır, M = kaybeder, B = berabere · sarı satır: sonucu değişen kategori`,
     });
   }
-  return drawPoster({
+  return draw({
     title: "Ya Olsaydı?",
     subtitle: `${wk.week}. hafta · ${T} – ${O}${real ? "" : " (gerçekte oynanmadı)"}`,
     tiles: [
@@ -210,7 +217,7 @@ export async function injuriesPoster(r: InjuryReport) {
   const lostCell = (v: number): PCell => ({ text: signed(v, 1), bold: true, color: v > 0.05 ? TONE.bad : v < -0.05 ? TONE.good : undefined });
   const status = (s: string): Cell => (s ? { text: s, color: TONE.bad, bold: true } : { text: "sağlıklı", color: TONE.muted });
   const numCol = { label: "#", w: 0.6, align: "c" as const };
-  return drawPoster({
+  return draw({
     title: "Sakatlıklar", width: 1280,
     subtitle: `${r.days_covered} gün · kaçırılan maçlar ve kaybedilen üretim`,
     tiles: [
@@ -256,7 +263,7 @@ function profileSpec(title: string, subtitle: string, facts: FactSection[], logo
       heading: sec.title,
       columns: [{ label: "Bilgi", w: 2.6, align: "l" }, { label: "Değer", w: 3, align: "l" }, { label: "Ayrıntı", w: 5, align: "l" }],
       rows: sec.items.map((f) => [{ text: f.k, color: TONE.muted, bold: true },
-        { text: f.v, bold: true, color: ftone(f), team: f.team }, { text: f.s ?? "", color: TONE.muted }]),
+        { text: f.v, bold: true, color: ftone(f), team: f.team, photo: f.player }, { text: f.s ?? "", color: TONE.muted }]),
     });
     if (sec.table) {
       sections.push({
@@ -273,11 +280,13 @@ function profileSpec(title: string, subtitle: string, facts: FactSection[], logo
 }
 
 export async function playerPoster(p: PlayerProfile) {
-  return drawPoster(profileSpec(p.name, playerSub(p) + (p.status ? ` · ${p.status}` : ""), playerFacts(p), p.owner), await allLogos());
+  // his picture in the header, else his team's
+  const head = photoUrl(p.key) ? `ph:${p.key}` : p.owner;
+  return draw(profileSpec(p.name, playerSub(p) + (p.status ? ` · ${p.status}` : ""), playerFacts(p), head), await allLogos());
 }
 
 export async function teamPoster(t: TeamProfile) {
-  return drawPoster(profileSpec(t.name, teamSub(t), teamFacts(t), t.team), await allLogos());
+  return draw(profileSpec(t.name, teamSub(t), teamFacts(t), t.team), await allLogos());
 }
 
 // ---------------------------------------------------------------- everyone against everyone, all seasons
@@ -308,7 +317,7 @@ function versusSection(v: Versus): PSection {
 export async function allTimePoster(a: AllTime) {
   const urls: Record<string, string | null> = {};
   for (const row of a.rows) for (const s of row.seasons) urls[`h${s.league_id}:${s.team}`] = s.logo;
-  return drawPoster({
+  return draw({
     title: "Tüm sezonlar", width: 1280,
     subtitle: `${a.seasons.length} sezon · ${a.by === "manager" ? "menajer" : "takım adı"} bazında`,
     sections: [{
@@ -348,7 +357,7 @@ export async function playoffsPoster(r: PlayoffReport, game?: PlayoffGame | null
   const ws = r.rounds.flatMap((x) => x.weeks);
   if (r.status === "upcoming") {
     const left = r.regular.weeks - r.regular.done;
-    return drawPoster({
+    return draw({
       title: "Playoff yarışı", width: 1080,
       subtitle: `Playoff: ${weeksText(ws)} · ${r.size ? `${r.size} takım` : "takım sayısı okunmadı"} · normal sezonda ${left} hafta kaldı`,
       sections: [{
@@ -440,7 +449,7 @@ export async function playoffsPoster(r: PlayoffReport, game?: PlayoffGame | null
     const x = t ? r.teams.find((y) => y.team === t) : null;
     return { k, v: x?.name ?? "–", s: x ? `normal sezon ${x.seed}. · ${rec(x.record)}` : "", tone };
   };
-  return drawPoster({
+  return draw({
     title: "Playoff", width: 1280,
     subtitle: r.status === "done" && ch
       ? `Şampiyon: ${ch.name} · ${r.size} takım, ${weeksText(ws)}`
@@ -495,7 +504,7 @@ export async function playoffHistoryPoster(h: PlayoffHistory) {
     }],
     footer: "Biten sezonların playoff'ları · Yahoo'nun haftalık toplamlarından, kategori kategori",
   };
-  return drawPoster(spec, await loadLogoUrls(urls));
+  return draw(spec, await loadLogoUrls(urls));
 }
 
 // ---------------------------------------------------------------- category leaders
@@ -516,10 +525,10 @@ export async function leadersPoster(r: LeadersReport) {
     const x = c.rows[i];
     if (!x) return "–";
     const p = store.players[x.key];
-    return { text: p?.name ?? x.key, bold: true, bg: x.owner && x.owner === me ? "#eef4ff" : undefined,
+    return { text: p?.name ?? x.key, bold: true, photo: x.key, bg: x.owner && x.owner === me ? "#eef4ff" : undefined,
       sub: `${v(c, x.value)} · ${x.owner ? store.teamName[x.owner] ?? "" : "serbest"}` };
   };
-  return drawPoster({
+  return draw({
     title: "Kategori Liderleri", width: 1480,
     subtitle: `${LEADER_PERIOD[r.period]} · maç başı · ${r.scope === "all" ? "ligdeki tüm oyuncular" : "kadrolu oyuncular"} · en az ${r.min_gp} maç`,
     tiles: [
@@ -544,7 +553,7 @@ export async function managerLeadersPoster(m: ManagerLeaders, cats: LeadersRepor
   const best = m.teams[0];
   const most = [...m.teams].sort((a, b) => b.firsts - a.firsts || a.avg_rank - b.avg_rank)[0];
   const recText = (r: [number, number, number]) => `${r[0]}-${r[1]}${r[2] ? `-${r[2]}` : ""}`;
-  return drawPoster({
+  return draw({
     title: "Kategori Liderleri: Menajerler", width: 1900,
     subtitle: `Sezon toplamı ve kategorideki sırası${m.weeks ? ` · ${m.weeks} haftanın kategori rekoru` : ""}`,
     tiles: [
@@ -619,7 +628,7 @@ export async function wrappedPoster(r: WrappedReport) {
     columns: [{ label: "#", w: 0.5, align: "c" }, { label: "Oyuncu", w: 3.2, align: "l" }, { label: "Maç", w: 0.8 }, { label: "Dakika", w: 1 },
       { label: "Sayı", w: 0.9 }, { label: "Ribaund", w: 1 }, { label: "Asist", w: 0.9 }, { label: "Üçlük", w: 0.9 }, { label: "Değer", w: 0.9 }],
     rows: top.map((p, i) => [
-      { pill: true, text: String(i + 1) }, { text: p.name, bold: true, sub: wt.playerSub(p) || undefined },
+      { pill: true, text: String(i + 1) }, { text: p.name, bold: true, photo: p.key, sub: wt.playerSub(p) || undefined },
       String(p.games), num(Math.round(p.minutes)), num(p.totals.PTS ?? 0), num(p.totals.REB ?? 0), num(p.totals.AST ?? 0), num(p.totals["3PTM"] ?? 0),
       { text: wt.signedNum(p.value), bold: true, color: tone(p.value) },
     ]),
@@ -629,13 +638,13 @@ export async function wrappedPoster(r: WrappedReport) {
   // ---- the year's other teams
   const peer = (k: string | undefined) => (k ? r.league.find((p) => p.person === k) : undefined);
   const me = peer(r.me.key);
-  type Pick = { text: string; sub?: string } | null;
+  type Pick = { text: string; sub?: string; photo?: string } | null;
   const vsRows: Cell[][] = [];
   const vs = (label: string, rk: WRank | null, mine: Pick, pick: (p: WPeer) => Pick, gap: (g: number) => PCell) => {
     const o = peer(rk?.other), x = o && pick(o);
     if (!rk || !mine || !o || !x) return;
     vsRows.push([
-      { text: label, bold: true }, { text: mine.text, bold: true, sub: mine.sub },
+      { text: label, bold: true }, { text: mine.text, bold: true, sub: mine.sub, photo: mine.photo },
       { text: `${rk.rank}/${rk.of}`, bold: true, color: rk.rank === 1 && !rk.tied ? TONE.good : undefined },
       { team: logo(o.person), text: x.text, sub: x.sub }, gap(rk.gap),
     ]);
@@ -645,8 +654,8 @@ export async function wrappedPoster(r: WrappedReport) {
   const countGap = (unit: string, lessIsBetter = false) => (g: number): PCell =>
     ({ text: `${g > 0 ? "+" : g < 0 ? "−" : ""}${num(Math.abs(g))} ${unit}`, bold: true, color: tone(lessIsBetter ? -g : g) });
   // a player: his name, then (for another team) the team, then the number
-  const pl = (x: { name: string } | null | undefined, sub: string, team?: string): Pick =>
-    (x ? { text: x.name, sub: [team, sub].filter(Boolean).join(" · ") } : null);
+  const pl = (x: { name: string; player: string } | null | undefined, sub: string, team?: string): Pick =>
+    (x ? { text: x.name, sub: [team, sub].filter(Boolean).join(" · "), photo: team ? undefined : x.player } : null);
   if (me) {
     const R = r.ranks;
     const value = (x: { value: number } | null | undefined) => (x ? `${wt.signedNum(x.value)} değer` : "");
@@ -697,7 +706,7 @@ export async function wrappedPoster(r: WrappedReport) {
       rows: mvps.map((p) => [
         { pill: true, text: String(1 + mvps.filter((q) => q.mvp!.value > p.mvp!.value + 1e-9).length) },
         { team: logo(p.person), text: name(p.person), sub: p.seasons.length < r.league_seasons.length ? `yalnızca ${p.seasons.join(", ")}` : undefined },
-        { text: p.mvp!.name, bold: true }, String(p.mvp!.games), { text: wt.signedNum(p.mvp!.value), bold: true },
+        { text: p.mvp!.name, bold: true, photo: p.mvp!.player }, String(p.mvp!.games), { text: wt.signedNum(p.mvp!.value), bold: true },
         p.person === r.me.key ? { text: "sen", color: TONE.muted } : valueGap(mine - p.mvp!.value),
       ]),
       rowBg: mvps.map((p) => (p.person === r.me.key ? "#f1e8ff" : undefined)),
@@ -715,7 +724,7 @@ export async function wrappedPoster(r: WrappedReport) {
       columns: [{ label: "Alan takım", w: 3, align: "l" }, { label: "Oyuncu", w: 3, align: "l" }, { label: "Maç", w: 0.8 }, { label: "Değer", w: 1 }, { label: "Taraf toplamı", w: 1.4 }],
       rows: sides.flatMap((x) => x.players.map((q, i): Cell[] => [
         i ? "" : { team: logo(x.person), text: name(x.person), bold: x.person === r.me.key },
-        { text: q.name, bold: true }, String(q.games), { text: wt.signedNum(q.value), color: tone(q.value) },
+        { text: q.name, bold: true, photo: q.player }, String(q.games), { text: wt.signedNum(q.value), color: tone(q.value) },
         i ? "" : { text: wt.signedNum(x.value), bold: true, color: tone(x.value) },
       ])),
       rowBg: sides.flatMap((x) => x.players.map(() => (x.person === r.me.key ? "#f1e8ff" : undefined))),
@@ -760,7 +769,7 @@ export async function wrappedPoster(r: WrappedReport) {
     note: "Kategori: normal sezon kategori rekoru",
   });
 
-  return drawPoster({
+  return draw({
     title: `${r.year} Paketlenmiş`, width: 1280, logo: "w:me",
     league: store.league.name.replace(/ · \d{4}-\d{2} sezonu$/, ""),
     subtitle: [r.me.name, r.me.manager, `${r.matches.length} eşleşme`, r.seasons.map((s) => s.season).join(" + ")].filter(Boolean).join(" · "),

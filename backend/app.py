@@ -97,7 +97,7 @@ def league_file():
 @app.get("/data/history/{name}")
 def history_file(name: str):
     # only the index and season files (no path tricks)
-    if not re.fullmatch(r"(index|\d+)\.json", name):
+    if not re.fullmatch(r"(index|managers|\d+)\.json", name):
         raise HTTPException(404, "Dosya yok.")
     path = history.history_dir() / name
     if not path.is_file():
@@ -112,6 +112,16 @@ def logo_file(name: str):
     if Path(name).name != name or not path.is_file():
         raise HTTPException(404, "Logo yok.")
     return FileResponse(path, headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/data/players/{name}")
+def photo_file(name: str):
+    # the players' pictures and their list; plain file names only (no path tricks)
+    path = imported.PHOTO_DIR / name
+    if Path(name).name != name or not path.is_file():
+        raise HTTPException(404, "Resim yok.")
+    cache = "no-cache" if name == "index.json" else "public, max-age=604800"
+    return FileResponse(path, headers={"Cache-Control": cache})
 
 
 # ---------------------------------------------------------------- web UI (Vite build in web/dist)

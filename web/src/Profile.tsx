@@ -6,9 +6,9 @@ import { onProfile, type ProfileTarget } from "./profileBus";
 import { playerFacts, playerSub, PROFILE_NOTE, teamFacts, teamSub, type Fact, type FactSection } from "./profileFacts";
 import { playerPoster, teamPoster } from "./posters";
 import { RankChart } from "./RankChart";
-import { api, store } from "./store";
+import { api, photoUrl, store } from "./store";
 import type { PlayerProfile, TeamProfile } from "./types";
-import { ErrorBox, ProfileLink, TableWrap, TeamLogo } from "./ui";
+import { ErrorBox, Face, ProfileLink, TableWrap, TeamLogo } from "./ui";
 
 const same = (a: ProfileTarget, b: ProfileTarget) => a.kind === b.kind && a.key === b.key;
 
@@ -55,6 +55,7 @@ function ProfileModal({ target, back, close }: { target: ProfileTarget; back: ((
           <div class="profile-title">
             {back && <button class="ghost icon" title="Geri" onClick={back}>←</button>}
             {isTeam && <TeamLogo team={target.key} size={44} />}
+            {!isTeam && photoUrl(target.key) && <img class="profile-photo" src={photoUrl(target.key)!} alt="" />}
             <div>
               <h3 style="margin:0">{name}{status ? <span class="inj">{status}</span> : null}</h3>
               <div class="muted small">{sub || (isTeam ? "Takım" : "Oyuncu")}</div>
@@ -96,7 +97,7 @@ function ProfileModal({ target, back, close }: { target: ProfileTarget; back: ((
 
 function FactTile({ f }: { f: Fact }) {
   const cls = f.tone === "good" ? "pos" : f.tone === "bad" ? "neg" : "";
-  const value = f.player ? <ProfileLink to={{ kind: "player", key: f.player }} class="pl-name">{f.v}</ProfileLink>
+  const value = f.player ? <ProfileLink to={{ kind: "player", key: f.player }} class="tname"><Face k={f.player} size={24} /><span class="pl-name">{f.v}</span></ProfileLink>
     : f.team ? <ProfileLink to={{ kind: "team", key: f.team }} class="tname"><TeamLogo team={f.team} size={20} /><span class="pl-name">{f.v}</span></ProfileLink>
     : <span class={cls}>{f.v}</span>;
   return (

@@ -42,7 +42,8 @@ const norm = (s: string | undefined) => (s ?? "").trim().toLocaleLowerCase("tr")
  *  in-browser calculation. Switching seasons reloads the page, so every tab starts fresh. */
 export async function loadLeague(url = "./data"): Promise<void> {
   dataUrl = url;
-  store.history = (await loadHistoryIndex().catch(() => ({ seasons: [] as HistoryIndexEntry[] }))).seasons;
+  const [hist] = await Promise.all([loadHistoryIndex().catch(() => ({ seasons: [] as HistoryIndexEntry[] })), loadPhotos()]);
+  store.history = hist.seasons;
   const want = new URLSearchParams(location.search).get(SEASON_PARAM);
   const entry = want ? store.history.find((e) => String(e.season) === want || e.league_id === want) : undefined;
   const r = await fetch(entry ? `${dataUrl}/history/${entry.file}` : `${dataUrl}/league.json`, { cache: "no-cache" });
@@ -90,6 +91,20 @@ export function setSeason(key: string) {
 }
 
 // ---------------------------------------------------------------- old seasons side by side
+// ---------------------------------------------------------------- players' pictures
+/** data/players/index.json: player id -> "file?v=" (every season's players; written by the sync). */
+let photos: Record<string, string> = {};
+async function loadPhotos() {
+  try {
+    const r = await fetch(`${dataUrl}/players/index.json`, { cache: "no-cache" });
+    photos = r.ok ? ((await r.json()) as Record<string, string>) : {};
+  } catch {
+    photos = {};                   // none downloaded yet, or a host's HTML "not found" page
+  }
+}
+/** A player's picture, or null when there is none. */
+export const photoUrl = (player: string | null | undefined): string | null => (player && photos[player] ? `${dataUrl}/players/${photos[player]}` : null);
+
 /** Managers Yahoo hid, named by hand (data/history/managers.json: {"seasons": {league id: {team id: name}}}). */
 let managerFixes: ManagerFixes = {};
 async function loadManagerFixes(): Promise<ManagerFixes> {

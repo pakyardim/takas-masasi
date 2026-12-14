@@ -70,6 +70,90 @@ def _sync_logos(store: dict, league_id: str, teams: list[dict]):
         logos[tid] = {"url": url, "file": name, "v": hashlib.sha1(data).hexdigest()[:8]}
 
 
+PHOTO_DIR = DATA_FILE.parent / "players"
+PHOTO_HEIGHT = 200        # px; the site shows them at most ~120px tall (2x screens)
+PHOTO_BATCH = 150         # new pictures per sync, so one sync does not take minutes
+
+
+def photo_source(url: str | None) -> str | None:
+    """The picture to download for a player: Yahoo's resizer URLs ("...--/https://..." or
+    "...--~C/<options>/https://...") carry the original at the end (a bigger cutout); only Yahoo's
+    CDNs, and no "no photo" silhouettes."""
+    if not url:
+        return None
+    cut = url.rfind("/https://")
+    src = url[cut + 1:] if cut > 0 else url
+    u = urlparse(src)
+    if u.scheme != "https" or u.hostname not in LOGO_HOSTS or re.search(r"silhouette|/default", src, re.I):
+        return None
+    return src
+
+
+def _shrink(data: bytes, ext: str) -> tuple[bytes, str]:
+    """Down to PHOTO_HEIGHT as WebP (transparency kept) when Pillow is there; else as it came."""
+    try:
+        from io import BytesIO
+
+        from PIL import Image
+    except ImportError:
+        return data, ext
+    try:
+        im = Image.open(BytesIO(data))
+        im = im.convert("RGBA")
+        im.thumbnail((PHOTO_HEIGHT * 2, PHOTO_HEIGHT))
+        out = BytesIO()
+        im.save(out, "WEBP", quality=80, method=6)
+        return out.getvalue(), "webp"
+    except Exception:
+        return data, ext
+
+
+def _download_photo(url: str) -> tuple[bytes, str] | None:
+    try:
+        r = requests.get(url, timeout=10, allow_redirects=False)
+    except requests.RequestException:
+        return None
+    ext = LOGO_TYPES.get(r.headers.get("content-type", "").split(";")[0].strip())
+    if r.status_code != 200 or not ext or not 0 < len(r.content) <= 3_000_000:
+        return None
+    return _shrink(r.content, ext)
+
+
+def sync_photos(store: dict, limit: int = PHOTO_BATCH):
+    """Download the players' pictures that are new (store["photos"]: id -> {url, file, v}) into
+    data/players, shared by every season, and list them in data/players/index.json (id -> file?v)
+    for the site. A picture that failed is not tried again until its URL changes."""
+    photos = store.get("photos") or {}
+    todo = [pid for pid, x in photos.items()
+            if x.get("url") and x.get("bad") != x["url"] and not (x.get("file") and (PHOTO_DIR / x["file"]).exists())][:limit]
+    if not todo:
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        got = dict(zip(todo, pool.map(lambda pid: _download_photo(photos[pid]["url"]), todo)))
+    PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+    idx_path = PHOTO_DIR / "index.json"
+    try:
+        idx = json.loads(idx_path.read_text())
+    except (OSError, ValueError):
+        idx = {}
+    for pid, res in got.items():
+        if not res:
+            photos[pid]["bad"] = photos[pid]["url"]
+            continue
+        data, ext = res
+        for old in PHOTO_DIR.glob(f"{pid}.*"):          # a new picture may come in another format
+            old.unlink()
+        name = f"{pid}.{ext}"
+        (PHOTO_DIR / name).write_bytes(data)
+        v = hashlib.sha1(data).hexdigest()[:8]
+        photos[pid] = {"url": photos[pid]["url"], "file": name, "v": v}
+        idx[pid] = f"{name}?v={v}"
+    tmp = idx_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(idx, sort_keys=True))
+    tmp.replace(idx_path)
+
+
 def empty() -> dict:
     return {"base": None, "weeks": {}, "days": {}, "players": {}}
 
@@ -150,6 +234,14 @@ def merge_import(kind: str, data: dict, path: Path | None = None, archive_old: b
         store["pool_at"] = data.get("synced_at")
         for pid, pl in data["players"].items():
             put_player(store, pid, pl)
+    elif kind == "photos":
+        # player photos from Yahoo's NBA team lists: {player id: picture URL}; downloaded below
+        for pid, url in data["photos"].items():
+            src = photo_source(url)
+            cur = store.setdefault("photos", {}).get(str(pid))
+            if src and (not cur or cur.get("url") != src):
+                store["photos"][str(pid)] = {"url": src}
+        store["photos_at"] = data.get("synced_at")
     elif kind == "prev_season":
         # last season's per-game averages (roster players and league pool); read once per league
         store["prev_season"] = {"season": data["season"], "averages": data["averages"], "synced_at": data.get("synced_at")}
@@ -188,6 +280,7 @@ def merge_import(kind: str, data: dict, path: Path | None = None, archive_old: b
             put_player(store, pid, p)
     else:
         raise ValueError(f"unknown import kind {kind}")
+    sync_photos(store)
     store["last_import"] = datetime.now(timezone.utc).isoformat()
     save(store, path)
     return store
@@ -204,7 +297,13 @@ def bad_name(name) -> bool:
 def put_player(store: dict, pid: str, p: dict, keep_old: bool = False):
     """Merge what a page said about a player. keep_old: stored fields win (pages that show less).
     A name that is not a name is never stored, and a real name replaces one."""
-    new = {k: v for k, v in p.items() if not (k == "name" and bad_name(v))}
+    # the picture's URL is kept apart (store["photos"]), downloaded by sync_photos
+    src = photo_source(p.get("image"))
+    if src:
+        cur = store.setdefault("photos", {}).get(pid)
+        if not cur or cur.get("url") != src:
+            store["photos"][pid] = {"url": src}
+    new = {k: v for k, v in p.items() if k != "image" and not (k == "name" and bad_name(v))}
     old = store["players"].get(pid, {})
     merged = {**new, **old} if keep_old else {**old, **new}
     if bad_name(merged.get("name")) and not bad_name(new.get("name")):
@@ -266,5 +365,5 @@ def status(league_id: str | None = None, path: Path | None = None) -> dict:
             "weeks": sorted(int(w) for w in store["weeks"]), "final_weeks": final,
             "synced_at": base.get("synced_at"), "has_draft": bool(store.get("draft")),
             "tx_keys": sorted(store.get("transactions", {})), "tx_complete": bool(store.get("tx_complete")),
-            "pool_at": store.get("pool_at"), "prev_done": bool(store.get("prev_season")),
+            "pool_at": store.get("pool_at"), "photos_at": store.get("photos_at"), "prev_done": bool(store.get("prev_season")),
             "has_standings": bool(store.get("yahoo_standings"))}

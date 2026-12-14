@@ -2,7 +2,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { openProfile, type ProfileTarget } from "./profileBus";
-import { cls, signed, store } from "./store";
+import { cls, photoUrl, signed, store } from "./store";
 
 /** Clicking (or Enter on) the children opens the player / team popup. Stops the click there,
  *  so a clickable row around it does not also react. */
@@ -14,9 +14,17 @@ export function ProfileLink({ to, children, class: c = "" }: { to: ProfileTarget
   );
 }
 
-/** A player's name that opens his popup. */
+/** A player's picture, small and round (Yahoo's cutouts, head at the top); nothing when there is none. */
+export function Face({ k, size = 28 }: { k: string | null | undefined; size?: number }) {
+  const src = photoUrl(k);
+  const [bad, setBad] = useState<string | null>(null);
+  if (!src || bad === src) return null;
+  return <img class="pface" src={src} width={size} height={size} alt="" loading="lazy" onError={() => setBad(src)} />;
+}
+
+/** A player's name (with his picture) that opens his popup. */
 export const PlayerName = ({ k, name }: { k: string; name?: string }) =>
-  <ProfileLink to={{ kind: "player", key: k }}>{name ?? store.players[k]?.name ?? k}</ProfileLink>;
+  <ProfileLink to={{ kind: "player", key: k }} class="pname"><Face k={k} size={20} /><span>{name ?? store.players[k]?.name ?? k}</span></ProfileLink>;
 
 /** Yahoo-style player cell: name in link blue, injury tag in red, "NYK - PG,SG" underneath.
  *  The name opens the player popup unless `link` is false (e.g. rows that select the player). */
@@ -24,11 +32,14 @@ export function PlayerLabel({ k, link = true }: { k: string; link?: boolean }) {
   const p = store.players[k];
   const sub = p ? [p.nba_team, (p.positions || []).join(",")].filter(Boolean).join(" - ") : "";
   return (
-    <>
-      {link ? <ProfileLink to={{ kind: "player", key: k }} class="pl-name">{p?.name || k}</ProfileLink> : <span class="pl-name">{p?.name || k}</span>}
-      {p?.status ? <span class="inj">{p.status}</span> : null}
-      {sub ? <span class="pl-sub">{sub}</span> : null}
-    </>
+    <span class="pl">
+      <Face k={k} size={32} />
+      <span>
+        {link ? <ProfileLink to={{ kind: "player", key: k }} class="pl-name">{p?.name || k}</ProfileLink> : <span class="pl-name">{p?.name || k}</span>}
+        {p?.status ? <span class="inj">{p.status}</span> : null}
+        {sub ? <span class="pl-sub">{sub}</span> : null}
+      </span>
+    </span>
   );
 }
 

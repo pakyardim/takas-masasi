@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { drawTradePoster, loadLogos } from "../share";
+import { drawTradePoster, loadLogos, loadPhotos } from "../share";
 import { PosterButton } from "../PosterButton";
 import { api, catByKey, cats, cls, fmt, pname, registerPlayers, signed, store } from "../store";
 import type { Balance, Category, Res, TradeCat, TradeFix, TradeResult } from "../types";
@@ -97,9 +97,12 @@ const PERIODS: Record<string, string> = { season: "Sezon ortalaması", last30: "
 
 function TradeView({ r, selA, selB, period, onFix }: { r: TradeResult; selA: string[]; selB: string[]; period: string; onFix: (f: TradeFix) => void }) {
   const makePoster = async () => {
-    const logos = await loadLogos([r.teams.a, r.teams.b]);
     // only players that are part of this result (the selection may already have changed)
     const give = (sel: string[]) => sel.filter((k) => r.players[k]);
+    const m = r.moves;
+    const [teams, faces] = await Promise.all([loadLogos([r.teams.a, r.teams.b]),
+      loadPhotos([...give(selA), ...give(selB), ...m.drops_a, ...m.drops_b, ...m.adds_a, ...m.adds_b])]);
+    const logos = { ...teams, ...faces };
     return drawTradePoster(r, give(selA), give(selB), PERIODS[period] ?? period, logos);
   };
   const A = store.teamName[r.teams.a], B = store.teamName[r.teams.b];

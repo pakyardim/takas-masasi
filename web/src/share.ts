@@ -1,6 +1,6 @@
 // Draws the "what if I had played everyone, every week" poster on a canvas.
 // Pure drawing code: takes the /api/allplay response, returns a <canvas> (2x resolution).
-import { store } from "./store";
+import { photoUrl, store } from "./store";
 import type { AllPlay, Res, TradeResult } from "./types";
 
 export type Ctx = CanvasRenderingContext2D;
@@ -51,6 +51,13 @@ export async function loadLogoUrls(urls: Record<string, string | null | undefine
 }
 
 /** Picture cropped to a circle ("cover"), with a ring. */
+/** Players' pictures for a canvas, under "ph:<player>" (alongside the team pictures). */
+export const photoKey = (player: string) => `ph:${player}`;
+export function loadPhotos(players: (string | null | undefined)[]): Promise<Logos> {
+  return loadLogoUrls(Object.fromEntries([...new Set(players.filter(Boolean) as string[])].map((k) => [photoKey(k), photoUrl(k)])));
+}
+
+/** A picture in a circle; a player's picture (taller than wide, head at the top) keeps its top. */
 export function circleLogo(ctx: Ctx, img: HTMLImageElement, cx: number, cy: number, r: number, ring: string, ringW: number) {
   const s = Math.min(img.naturalWidth, img.naturalHeight);
   ctx.save();
@@ -58,7 +65,8 @@ export function circleLogo(ctx: Ctx, img: HTMLImageElement, cx: number, cy: numb
   ctx.fillStyle = "#ffffff"; ctx.fill();
   ctx.clip();
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, cx - r, cy - r, 2 * r, 2 * r);
+  const tall = img.naturalHeight > img.naturalWidth * 1.15;
+  ctx.drawImage(img, (img.naturalWidth - s) / 2, tall ? 0 : (img.naturalHeight - s) / 2, s, s, cx - r, cy - r, 2 * r, 2 * r);
   ctx.restore();
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.strokeStyle = ring; ctx.lineWidth = ringW; ctx.stroke();
@@ -329,11 +337,13 @@ export function drawTradePoster(r: TradeResult, giveA: string[], giveB: string[]
         const p = store.players[k];
         const v = value(k);
         rr(ctx, x + 12, y + 3, PW - 24, PROW - 6, 10, C.panel);
+        const ph = logos[photoKey(k)], tx = x + (ph ? 70 : 26);
+        if (ph) circleLogo(ctx, ph, x + 46, y + PROW / 2, 20, C.line, 1.5);
         ctx.textAlign = "left"; ctx.fillStyle = C.text;
-        ctx.fillText(fit(ctx, p?.name ?? k, PW - 150, 20, 700, 13), x + 26, y + 20);
+        ctx.fillText(fit(ctx, p?.name ?? k, PW - 150 - (tx - x - 26), 20, 700, 13), tx, y + 20);
         ctx.fillStyle = C.muted; ctx.font = `600 13px ${FONT}`;
         const sub = p ? [p.nba_team, (p.positions || []).join(",")].filter(Boolean).join(" - ") : "";
-        ctx.fillText(sub + (p?.status ? `  ·  ${p.status}` : ""), x + 26, y + 41);
+        ctx.fillText(sub + (p?.status ? `  ·  ${p.status}` : ""), tx, y + 41);
         ctx.textAlign = "right"; ctx.font = `800 20px ${FONT}`;
         ctx.fillStyle = v == null ? C.muted : v > 0 ? C.win : v < 0 ? C.lossText : C.text;
         ctx.fillText(v == null ? "–" : signedTxt(v, d), x + PW - 26, y + PROW / 2);

@@ -110,7 +110,7 @@ Kimler görebilir:
 
 **Yeni veri çekmek (sync) ve yayınlamak:**
 
-1. Chrome'da eklentinin sürümü 0.11.2 olsun (`chrome://extensions`, ↻ ile yeniden yükle).
+1. Chrome'da eklentinin sürümü 0.13.0 olsun (`chrome://extensions`, ↻ ile yeniden yükle).
 2. Proje klasöründe senkron uygulamasını başlat: `.venv/bin/uvicorn backend.app:app` (açık kalmalı).
 3. Yahoo lig sayfasını aç, eklentiye tıkla → **Senkronize et**. İlk seferde 6–8 dk, sonra kısa sürer. "Tamam" mesajını bekle.
 4. İstersen http://127.0.0.1:8000 adresinden kontrol et.
@@ -120,6 +120,8 @@ Kimler görebilir:
 
 - Eklentiyi güncelledikten sonra bir kez **"Her şeyi baştan oku (sakatlık durumları ve geçen sezon için)"** kutusunu işaretleyip senkronla. Bu, geçmiş günlerdeki sakatlık durumlarını da okur (yaklaşık 8–10 dk). Bu seferden sonrası normal senkronla yetişir.
 - Geçen sezonun oyuncu ortalamaları da bu sırada bir kez çekilir. Sakatlık sayfasında bir oyuncunun bu sezonki maçı 10'dan azsa, kaybettiği değer geçen sezonun ortalamasıyla hesaplanır.
+
+**Oyuncu fotoğrafları (sürüm 0.13.0):** Yahoo'nun sayfalarında oyuncu fotoğrafı yok; fotoğraf yalnızca oyuncuya tıklayınca açılan kartta, Yahoo'nun ayrı bir veri isteğinden geliyor. Eklenti haftada bir, 30 NBA takımının oyuncu listesini bu istekten okur (30 istek) ve fotoğraf adreslerini gönderir. Senkron uygulaması fotoğrafı indirir, 200 piksel yüksekliğe küçültüp WebP yapar (Pillow gerekir: bir kez `.venv/bin/pip install -r requirements.txt`) ve `data/players/` klasörüne koyar. Liste `data/players/index.json` dosyasındadır; bütün sezonlar aynı klasörü kullanır. Bir senkron en fazla 150 yeni fotoğraf indirir, kalanı sonraki senkronlarda gelir; indirilemeyen fotoğraf adresi değişene kadar yeniden denenmez. Artık NBA'de olmayan eski sezon oyuncularının fotoğrafı gelmez. Fotoğraflar oyuncu geçen bütün sayfalarda ve görsellerde görünür; fotoğrafı olmayan oyuncuda yer boş kalmaz. Fotoğraflar NBA'e ve fotoğraf ajanslarına aittir; site herkese açıksa bunu göz önünde bulundur.
 
 **Playoff takım sayısı (sürüm 0.11.2):** Eklenti lig ayarlarındaki "(6 teams)" bilgisini de okur; Playoff sekmesinde playoff hattı bununla çizilir. Eklentiyi güncelleyip bir kez senkronize etmek yeter. Eski sezonlar için gerekmez: playoff'a giren takımlar oynanan maçlardan çıkarılır (istersen **Geçmiş sezonu oku** ile yeniden okuyabilirsin; okunmuş haftalar atlandığı için kısa sürer).
 

@@ -37,6 +37,8 @@ const PAGE_DELAY_MS = 1200;          // + up to 600 ms jitter between Yahoo page
 const ROSTER_MAX_AGE_H = 6;
 const POOL_MAX_AGE_H = 24;           // league-wide player list (12 pages): once a day is plenty
 const POOL_PAGES = 12;               // top 300 players by current rank
+const PHOTO_MAX_AGE_D = 7;           // player photos: every NBA team's list (30 requests) once a week
+const NBA_TEAMS = 30;                // Yahoo's NBA team ids are 1..30
 const TX_MAX_PAGES = 100;            // 25 transactions per page
 const MAX_WEEKS = 30;                // an old season's weeks are found by reading until one has no matchups
 const RATE_LIMIT_WAITS_MIN = [3, 6, 12, 20];
@@ -176,6 +178,24 @@ async function readPool(tabId, base, view, say, label) {
   return { players, averages };
 }
 
+/** Player photos from every NBA team's player list (Yahoo's player card data). A failure here
+ *  never stops the sync: photos are only a nicety. -> how many players got one. */
+async function readPhotos(tabId, send, say) {
+  const photos = {};
+  try {
+    for (let t = 1; t <= NBA_TEAMS; t++) {
+      say(`Oyuncu fotoğrafları (${t}/${NBA_TEAMS})`);
+      Object.assign(photos, await inTab(tabId, "teamHeadshots", t));
+    }
+  } catch (e) {
+    if (/RATE_LIMIT/.test(String(e.message || e))) throw e;    // the usual pause and resume
+    console.warn("photos", e);
+  }
+  const n = Object.keys(photos).length;
+  if (n) await send("photos", { photos, synced_at: new Date().toISOString() });
+  return n;
+}
+
 /** Every team's lineup and box scores for one day. Old seasons keep the NBA team shown that day
  *  (players change teams) and drop the injury tag (Yahoo shows today's tag on old pages). */
 async function readDay(tabId, base, d, teamIds, progress, history) {
@@ -296,6 +316,8 @@ async function runCurrent(job, say, stats) {
       await send("pool", { players, averages, synced_at: new Date().toISOString() });
       stats.pool = Object.keys(players).length;
     }
+    const photoAgeD = have.photos_at ? (Date.now() - Date.parse(have.photos_at)) / 864e5 : Infinity;
+    if (job.force || photoAgeD > PHOTO_MAX_AGE_D) stats.photos = await readPhotos(tabId, send, say);
     await patchJob({ extrasDone: true });
   }
 
@@ -360,7 +382,8 @@ async function runCurrent(job, say, stats) {
   }
 
   return `Tamam. Okunan: ${stats.pages / info.teams.length} gün${stats.rosters ? ", kadrolar ve ortalamalar" : ""}` +
-    `${stats.draft ? `, draft (${stats.draft} seçim)` : ""}${stats.tx ? `, ${stats.tx} yeni transfer` : ""}${stats.pool ? `, ${stats.pool} oyunculuk havuz` : ""}${stats.prev ? `, geçen sezonun ${stats.prev} oyuncusu` : ""}.\n` +
+    `${stats.draft ? `, draft (${stats.draft} seçim)` : ""}${stats.tx ? `, ${stats.tx} yeni transfer` : ""}${stats.pool ? `, ${stats.pool} oyunculuk havuz` : ""}${stats.prev ? `, geçen sezonun ${stats.prev} oyuncusu` : ""}` +
+    `${stats.photos ? `, ${stats.photos} oyuncu fotoğrafı` : ""}.\n` +
     `Atlanan (zaten kayıtlı): ${stats.skippedWeeks} bitmiş hafta, ${stats.skippedDays} gün` +
     `${stats.rosters ? "" : `, kadrolar (son ${ROSTER_MAX_AGE_H} saatte okunmuş)`}.\nUygulamayı yenile.`;
 }

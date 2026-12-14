@@ -311,3 +311,13 @@ td.loss .pl-name { color: var(--muted); }
 .lead-sub { display: block; color: var(--muted); font-size: 11px; }
 .mgr-table td .rank-pill { margin-left: 4px; font-size: 11px; }
 .lead-teams { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 2px 0; align-items: center; }
+
+/* a player's picture in his popup (Yahoo's cutouts: transparent, head at the top) */
+.profile-photo { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; object-position: top; background: #eef2f6; flex: none; }
+
+/* players' pictures next to their names */
+.pface { border-radius: 50%; object-fit: cover; object-position: top; background: var(--panel); box-shadow: 0 0 0 1px var(--line); flex: none; vertical-align: middle; }
+.pl { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; text-align: left; }
+.pname { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
+.pname:hover > span { text-decoration: underline; }
+.face-text { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }

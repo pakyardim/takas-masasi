@@ -103,13 +103,25 @@
     return [...scope.querySelectorAll("span, div, em, small, p")].map((e) => clean(e.innerText)).find((t) => TEAM_POS.test(t)) || "";
   }
 
+  // the player's picture: a Yahoo CDN image whose address looks like a headshot (lazy-loaded ones
+  // keep it in data-src); in his cell first, else in the row
+  const PHOTO_HOST = /^https:\/\/(s\.yimg\.com|yahoofantasysports-res\.cloudinary\.com)\//;
+  const HEADSHOT = /headshot|players_l|nba_cutout|\/players?\//i;
+  const imgSrc = (img) => img.getAttribute("data-src") || img.getAttribute("src") || "";
+  function photoIn(cell, row) {
+    const ok = (src) => PHOTO_HOST.test(src) && !/\.svg(\?|$)/i.test(src) && HEADSHOT.test(src);
+    return [...cell.querySelectorAll("img")].map(imgSrc).find(ok) || (row ? [...row.querySelectorAll("img")].map(imgSrc).find(ok) : "") || "";
+  }
+
   /** A player from his table cell; `row` is searched too when the cell lacks the name or team. */
   function parsePlayerCell(cell, row) {
     const a = playerLink(cell) || (row && playerLink(row));
     if (!a) return null;
     const teamPos = teamPosIn(cell) || (row ? teamPosIn(row) : "");
     const [nba_team, pos] = teamPos.split(" - ");
+    const image = photoIn(cell, row);
     return {
+      ...(image ? { image } : {}),
       id: playerIdOf(a),
       name: clean(a.innerText),
       nba_team: clean(nba_team),
@@ -434,11 +446,32 @@
     return [];
   }
 
+  /** Player photos of one NBA team (Yahoo team id 1..30), from the JSON Yahoo's own player card
+   *  asks for: its depth chart lists every player as {playerId: "nba.p.<id>", suggestedHeadshot: {url}}.
+   *  -> {"<id>": url}; {} when Yahoo answers with something else (photos are only a nicety). */
+  async function teamHeadshots(nbaTeam) {
+    const url = `https://graphite.sports.yahoo.com/v1/query/fantasyFE/playerNotesTeamDetails?teamId=nba.t.${nbaTeam}&logoWidth=100&logoHeight=100&rangeStartDate=current&count=1`;
+    const r = await fetch(url, { credentials: "include", signal: AbortSignal.timeout(20000) });
+    if (r.status === 999 || r.status === 429) throw new Error("RATE_LIMIT");
+    if (!r.ok) return {};
+    const out = {};
+    const walk = (x) => {
+      if (Array.isArray(x)) { x.forEach(walk); return; }
+      if (!x || typeof x !== "object") return;
+      const id = typeof x.playerId === "string" && (x.playerId.match(/^nba\.p\.(\d+)$/) || [])[1];
+      const src = x.suggestedHeadshot?.url || x.headshot?.url;
+      if (id && typeof src === "string") out[id] = src;
+      Object.values(x).forEach(walk);
+    };
+    walk(await r.json().catch(() => null));
+    return out;
+  }
+
   /** A page's HTML, kept by the app when a page could not be understood (data/debug/). */
   async function rawPage(path) {
     const doc = await get(path);
     return "<!doctype html>\n" + doc.documentElement.outerHTML;
   }
 
-  window.__takas = { rawPage, leagueInfo, teamAverages, weekMeta, matchupTotals, teamDay, draft, transactions, playerPool, teamSchedule, standings, parseRosterTable, get };
+  window.__takas = { rawPage, leagueInfo, teamAverages, weekMeta, matchupTotals, teamDay, draft, transactions, playerPool, teamSchedule, standings, teamHeadshots, parseRosterTable, get };
 })();

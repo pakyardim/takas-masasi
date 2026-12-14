@@ -1,12 +1,13 @@
 // A generic poster: purple header, optional stat tiles and bullet list, then one or
 // more tables. Every tab describes its poster as data (PosterSpec) and this draws it.
-import { C, circleLogo, fit, FONT, footer, header, rr, type Ctx, type Logos } from "./share";
+import { C, circleLogo, fit, FONT, footer, header, photoKey, rr, type Ctx, type Logos } from "./share";
 import { store } from "./store";
 
 export interface PCell {
   text?: string; sub?: string; color?: string; subColor?: string; bold?: boolean;
   bg?: string;          // rounded background behind the cell
   team?: string;        // team key: draws the picture before the text
+  photo?: string;       // player key: draws his picture before the text (loaded by posters' draw)
   pill?: boolean;       // rank pill
   bar?: number;         // 0-100 bar under the text
 }
@@ -147,9 +148,12 @@ export function drawPoster(spec: PosterSpec, logos: Logos = {}): HTMLCanvasEleme
         if (c.team) {
           const lg = logos[c.team];
           if (lg) { circleLogo(ctx, lg, left + 18, cy, 18, C.line, 2); left += 46; width -= 46; }
+        } else if (c.photo) {
+          const ph = logos[photoKey(c.photo)];
+          if (ph) { circleLogo(ctx, ph, left + 18, cy, 18, C.line, 1.5); left += 44; width -= 44; }
         }
         const two = !!c.sub, ty = two ? cy - 10 : c.bar != null ? cy - 6 : cy;
-        const a = c.team ? "l" : align(i);
+        const a = c.team || c.photo ? "l" : align(i);
         ctx.textAlign = a === "l" ? "left" : a === "r" ? "right" : "center";
         const ax = a === "l" ? left : a === "r" ? left + width : left + width / 2;
         ctx.fillStyle = c.color ?? C.text;

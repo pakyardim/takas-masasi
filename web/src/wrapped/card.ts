@@ -1,7 +1,7 @@
 // The story-sized picture (1080×1920) behind the last story's "Hikâye görseli" button: the year
 // on one image, for Instagram or WhatsApp stories. Drawn from the same report as the stories.
 import type { WrappedReport } from "../engine/wrapped";
-import { circleLogo, fit, FONT, loadLogoUrls, rr, type Ctx } from "../share";
+import { circleLogo, fit, FONT, loadLogoUrls, loadPhotos, photoKey, rr, type Ctx } from "../share";
 import { num, store } from "../store";
 import { catWords, rec, score, signedNum } from "./text";
 
@@ -38,7 +38,9 @@ function label(ctx: Ctx, s: string, x: number, y: number, color = LIME) {
 }
 
 export async function drawWrappedCard(r: WrappedReport): Promise<HTMLCanvasElement> {
-  const logos = await loadLogoUrls({ me: r.me.logo });
+  const top5 = r.players.filter((p) => p.games > 0).slice(0, 5);
+  const [teamLogo, faces] = await Promise.all([loadLogoUrls({ me: r.me.logo }), loadPhotos([r.mvp, r.most_used, ...top5.map((p) => p.key)])]);
+  const logos = { ...teamLogo, ...faces };
   const canvas = document.createElement("canvas");
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d")!;
@@ -95,31 +97,36 @@ export async function drawWrappedCard(r: WrappedReport): Promise<HTMLCanvasEleme
   // ---- MVP and the most used player
   y = 1030;
   const half = (inner - 24) / 2;
-  const box = (x: number, head: string, name: string, sub: string, accent: boolean) => {
+  const box = (x: number, head: string, who: string | null, name: string, sub: string, accent: boolean) => {
     rr(ctx, x, y, half, 190, 32, accent ? LIME : GLASS);
+    // his picture at the top right; the name keeps the width it leaves
+    const face = who ? logos[photoKey(who)] : undefined, room = face ? 108 : 0;
+    if (face) circleLogo(ctx, face, x + half - 34 - 46, y + 62, 46, accent ? INK : LIME, 4);
     label(ctx, head, x + 34, y + 54, accent ? INK : LIME);
-    text(ctx, fit(ctx, name, half - 68, 46, 900, 24), x + 34, y + 114, accent ? INK : "#fff");
+    text(ctx, fit(ctx, name, half - 68 - room, 46, 900, 24), x + 34, y + 114, accent ? INK : "#fff");
     ctx.globalAlpha = accent ? 0.8 : 0.85;
     text(ctx, fit(ctx, sub, half - 68, 26, 600, 16), x + 34, y + 158, accent ? INK : "#fff");
     ctx.globalAlpha = 1;
   };
   const mvp = player(r.mvp), used = player(r.most_used);
-  box(M, "MVP", mvp?.name ?? "–", mvp ? `${num(mvp.totals.PTS ?? 0)} sayı · ${mvp.games} maç` : "", true);
-  box(M + half + 24, "En çok oynayan", used?.name ?? "–", used ? `${used.games} maç · ${num(Math.round(used.minutes))} dakika` : "", false);
+  box(M, "MVP", r.mvp, mvp?.name ?? "–", mvp ? `${num(mvp.totals.PTS ?? 0)} sayı · ${mvp.games} maç` : "", true);
+  box(M + half + 24, "En çok oynayan", r.most_used, used?.name ?? "–", used ? `${used.games} maç · ${num(Math.round(used.minutes))} dakika` : "", false);
 
   // ---- the top five: rank, name, games and points, value
   y = 1290;
-  const top = r.players.filter((p) => p.games > 0).slice(0, 5);
+  const top = top5;
   if (top.length) {
     label(ctx, "Yılın beşlisi", M, y);
     top.forEach((p, i) => {
       const ry = y + 20 + i * 72;
       ctx.font = `900 44px ${FONT}`;
       text(ctx, String(i + 1), M, ry + 50, i === 0 ? LIME : "rgba(255,255,255,.6)");
-      text(ctx, fit(ctx, p.name, inner - 64 - 170, 34, 800, 20), M + 64, ry + 36, "#fff");
+      const face = logos[photoKey(p.key)], nx = M + (face ? 128 : 64);
+      if (face) circleLogo(ctx, face, M + 92, ry + 40, 28, i === 0 ? LIME : "rgba(255,255,255,.5)", 3);
+      text(ctx, fit(ctx, p.name, inner - (nx - M) - 170, 34, 800, 20), nx, ry + 36, "#fff");
       ctx.font = `600 22px ${FONT}`;
       ctx.globalAlpha = 0.75;
-      text(ctx, `${p.games} maç · ${num(p.totals.PTS ?? 0)} sayı`, M + 64, ry + 64, "#fff");
+      text(ctx, `${p.games} maç · ${num(p.totals.PTS ?? 0)} sayı`, nx, ry + 64, "#fff");
       ctx.globalAlpha = 1;
       ctx.font = `900 32px ${FONT}`;
       text(ctx, signedNum(p.value), W - M, ry + 48, i === 0 ? LIME : "#fff", "right");

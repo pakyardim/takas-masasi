@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { WCat, WFinish, WMatch, WPeer, WPerson, WPlayer, WRank, WRival, WTrade, WrappedReport } from "../engine/wrapped";
-import { num } from "../store";
+import { num, photoUrl } from "../store";
 import type { Slide } from "./Stories";
 import {
   arrivalFrom, catValue, catWords, coverage, dayInOf, dayOf, gapText, lineParts, lineText, pctText, playerSub, rec, RESULT, score, signedNum, span, WEEKDAYS_ON, WEEKDAYS_SHORT, yearIn,
@@ -79,6 +79,12 @@ function Strip({ values, mine, d = 0, ends }: { values: number[]; mine: number; 
       {ends && <span class="ends"><span>{ends[0]}</span><span>{ends[1]}</span></span>}
     </div>
   );
+}
+/** A player's picture (Yahoo's cutout, head at the top); nothing when there is none. */
+function Photo({ p, size = "l" }: { p: string | null | undefined; size?: "l" | "s" }) {
+  const src = photoUrl(p);
+  const [ok, setOk] = useState(true);
+  return src && ok ? <img class={`wr-photo ${size}`} src={src} alt="" onError={() => setOk(false)} /> : null;
 }
 /** A ring filled to a share, with the share inside. */
 const Ring = ({ share }: { share: number }) => (
@@ -222,6 +228,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
         <div class="wr-body">
           <In class="wr-kicker">En çok güvendiğin oyuncu</In>
           <In d={0.2} class="wr-text">Kadro değişti, haftalar geçti. Bir isim hep oradaydı:</In>
+          {photoUrl(used.key) && <In d={0.4} pop><Photo p={used.key} /></In>}
           <In d={0.6} pop class="wr-name">{used.name}</In>
           <In d={0.75} class="wr-sub">{playerSub(used)}</In>
           <In d={1.0} class="wr-stats three">
@@ -248,6 +255,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
         <div class="wr-body">
           <In class="wr-kicker">Senin {Y} MVP'n</In>
           <In d={0.2} class="wr-text">{mvp.key === used?.key ? "Hem en çok oynayan, hem en çok katkı veren. Tek kişilik orkestra:" : "Katkıda zirve ise başka bir isme ait:"}</In>
+          {photoUrl(mvp.key) && <In d={0.4} pop><Photo p={mvp.key} /></In>}
           <In d={0.6} pop class="wr-name accent">{mvp.name}</In>
           <In d={0.75} class="wr-sub">{playerSub(mvp)} · {mvp.games} maç</In>
           <In d={1.0} class="wr-stats">
@@ -329,7 +337,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
             {top.map((p, i) => (
               <li class="wr-in" style={`--d:${0.5 + 0.25 * i}s`} key={p.key}>
                 <span class="rank">{i + 1}</span>
-                <span class="nm"><b>{p.name}</b><span>{p.games} maç · {num(p.totals.PTS ?? 0)} sayı</span>
+                <span class="nm"><b class="wr-with-photo"><Photo p={p.key} size="s" /><span class="cut">{p.name}</span></b><span>{p.games} maç · {num(p.totals.PTS ?? 0)} sayı</span>
                   <i class="bar" style={`--w:${Math.max(4, (100 * Math.max(0, p.value)) / max)}%`} /></span>
                 <span class="val">{signedNum(p.value)}</span>
               </li>
@@ -356,7 +364,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
         <Deco />
         <div class="wr-body">
           <In class="wr-kicker">Yılın performansı</In>
-          <In d={0.2} class="wr-text">{dayInOf(bg.date, Y)} {bgp.name} sahneyi aldı:</In>
+          <In d={0.2} class="wr-text wr-with-photo"><Photo p={bgp.key} size="s" /><span>{dayInOf(bg.date, Y)} {bgp.name} sahneyi aldı:</span></In>
           <In d={0.5} class="wr-mega accent"><Num v={bg.line.PTS ?? 0} delay={500} /></In>
           <In d={0.6} class="wr-title">sayı</In>
           <In d={0.9} class="wr-stats">
@@ -440,7 +448,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
           </In>}
           {mv.best && arrived ? <>
             <In d={0.9} class="wr-text">Gelenler içinde en çok katkı veren:</In>
-            <In d={1.2} pop class="wr-name accent">{arrived.name}</In>
+            <In d={1.2} pop class="wr-name accent wr-with-photo"><Photo p={arrived.key} size="s" /><span>{arrived.name}</span></In>
             <In d={1.4} class="wr-sub">{dayOf(mv.best.date, Y)}: {arrivalFrom(mv.best)} geldi</In>
             <In d={1.6} class="wr-stats three">
               <Stat v={mv.best.games} u="maç" delay={1600} />
