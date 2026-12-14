@@ -11,8 +11,21 @@ import { Injuries } from "./tabs/Injuries";
 import { Playoffs } from "./tabs/Playoffs";
 import { Leaders } from "./tabs/Leaders";
 import { WhatIf } from "./tabs/WhatIf";
+import { WRAPPED, WRAPPED_YEAR } from "./flags";
 
-const TABS: { id: string; label: string; view: ComponentType }[] = [
+/** "Paketlenmiş" (flags.ts): fetched on first visit. While the flag is off this whole branch
+ *  is dropped at build time, so the tab's code is not even in the built site. */
+function WrappedTab() {
+  const [View, setView] = useState<ComponentType | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    import("./tabs/Wrapped").then((m) => setView(() => m.Wrapped)).catch((e) => setError(String(e.message || e)));
+  }, []);
+  return error ? <div class="error">{error}</div> : View ? <View /> : <div class="card empty">Yükleniyor…</div>;
+}
+
+const TABS: { id: string; label: string; view: ComponentType; special?: boolean }[] = [
+  ...(WRAPPED ? [{ id: "wrapped", label: `${WRAPPED_YEAR} Paketlenmiş`, view: WrappedTab, special: true }] : []),
   { id: "trade", label: "Takas Analizi", view: Trade },
   { id: "whatif", label: "Ya Olsaydı?", view: WhatIf },
   { id: "power", label: "Güç Sıralaması", view: Power },
@@ -23,8 +36,9 @@ const TABS: { id: string; label: string; view: ComponentType }[] = [
   { id: "draft", label: "Draft", view: Draft },
   { id: "moves", label: "Transferler", view: Moves },
 ];
-/** tabs for the season on screen: power rankings use today's rosters, so not for old seasons */
-const tabs = () => TABS.filter((t) => !(t.id === "power" && store.season.archived));
+/** tabs for the season on screen: power rankings use today's rosters and "Paketlenmiş" is
+ *  about this year, so neither is there for old seasons */
+const tabs = () => TABS.filter((t) => !((t.id === "power" || t.id === "wrapped") && store.season.archived));
 const fromHash = () => tabs().find((t) => t.id === location.hash.slice(1))?.id ?? "trade";
 
 export function App() {
@@ -54,7 +68,9 @@ export function App() {
         <div class="topbar"><div class="brand-name">takas<span>masası</span></div></div>
         <nav>
           <span class="nav-label"><span class="ball" /> Fantasy Basketbol</span>
-          {(ready ? tabs() : TABS).map((t) => <button key={t.id} class={`tab ${tab === t.id ? "active" : ""}`} onClick={() => open(t.id)}>{t.label}</button>)}
+          {(ready ? tabs() : TABS).map((t) => (
+            <button key={t.id} class={`tab${tab === t.id ? " active" : ""}${t.special ? " tab-special" : ""}`} onClick={() => open(t.id)}>{t.label}</button>
+          ))}
         </nav>
         <div id="league-name">
           {!lg ? (error ? "" : "Yükleniyor…") : <>

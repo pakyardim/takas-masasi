@@ -102,15 +102,24 @@ async function loadHistoryIndex(): Promise<HistoryIndex> {
   }
 }
 
+/** An old season's whole file (not kept: callers keep what they compute from it). */
+export async function fetchSeason(e: HistoryIndexEntry): Promise<LeagueData> {
+  const r = await fetch(`${dataUrl}/history/${e.file}`, { cache: "no-cache" });
+  if (!r.ok) throw new Error(`Sezon dosyası yüklenemedi (${r.status}).`);
+  return new LeagueData((await r.json()) as RawStore, dataUrl, { archived: true });
+}
+
+/** The season on screen, as the in-browser engine reads it. */
+export function seasonData(): LeagueData {
+  if (!local) throw new Error("Lig verisi yüklenmedi.");
+  return local.data;
+}
+
 const summaries = new Map<string, Promise<SeasonSummary>>();
 function loadSummary(e: HistoryIndexEntry): Promise<SeasonSummary> {
   let p = summaries.get(e.league_id);
   if (!p) {
-    p = (async () => {
-      const r = await fetch(`${dataUrl}/history/${e.file}`, { cache: "no-cache" });
-      if (!r.ok) throw new Error(`Sezon dosyası yüklenemedi (${r.status}).`);
-      return seasonSummary(new LeagueData((await r.json()) as RawStore, dataUrl, { archived: true }));
-    })();
+    p = fetchSeason(e).then(seasonSummary);
     summaries.set(e.league_id, p);
     p.catch(() => summaries.delete(e.league_id));
   }

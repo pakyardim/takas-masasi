@@ -8,6 +8,8 @@ import type {
 } from "./types";
 import { playerFacts, playerSub, PROFILE_NOTE, teamFacts, teamSub, type Fact, type FactSection } from "./profileFacts";
 import { recPct, type AllTime, type PlayoffHistory, type PlayoffWho } from "./engine/history";
+import type { WFinish, WPeer, WRank, WrappedReport } from "./engine/wrapped";
+import * as wt from "./wrapped/text";
 
 const allLogos = () => loadLogos(store.league.teams.map((t) => t.key));
 const tone = (v: number, eps = 0.0001) => (v > eps ? TONE.good : v < -eps ? TONE.bad : undefined);
@@ -572,4 +574,162 @@ export async function managerLeadersPoster(m: ManagerLeaders, cats: LeadersRepor
     ],
     footer: `Sıra: takımlar arasında o kategorideki yeri (rotisserie gibi; top kaybında az olan önde) · alt satır: o kategoride haftalık eşleşmelerdeki G-M(-B) · rekor: bitmiş normal sezon haftaları`,
   }, await allLogos());
+}
+
+// ---------------------------------------------------------------- 2026 Paketlenmiş (flags.ts)
+const FINISH: Record<WFinish["kind"], string> = { final: "Playoff sonrası son sıra", regular: "Normal sezon sırası", now: "Yılın son haftasından sonraki sıra" };
+
+/** One team's year: the summary tiles, the year's highlights, its players, every matchup,
+ *  the categories and where each season ended. */
+export async function wrappedPoster(r: WrappedReport) {
+  const urls: Record<string, string | null> = { "w:me": r.me.logo };
+  const name = (k: string) => r.persons[k]?.name ?? "?";
+  const logo = (k: string) => { urls[`w:${k}`] = r.persons[k]?.logo ?? null; return `w:${k}`; };
+  const opp = (k: string): Cell => ({ team: logo(k), text: name(k) });
+  const player = (k: string | null | undefined) => (k ? r.players.find((p) => p.key === k) : undefined);
+  const mvp = player(r.mvp), used = player(r.most_used);
+  const big = r.biggest_win != null ? r.matches[r.biggest_win] : null;
+  const hb = r.heartbreak != null ? r.matches[r.heartbreak] : null;
+  const bg = r.best_game, bgp = player(bg?.player);
+  const mv = r.moves, arrived = player(mv.best?.player);
+  const [W, L] = r.record;
+
+  const items: string[] = [];
+  if (bg && bgp) items.push(`Yılın performansı: ${bgp.name}, ${wt.dayOf(bg.date, r.year)} · ${wt.lineText(bg.line, 5)}`);
+  if (hb) items.push(`Kalbini kıran hafta: ${wt.score(hb.score)}, ${name(hb.opp)} karşısında (${hb.season}, ${hb.round})`
+    + (r.closest ? ` · ${r.closest.label} farkı ${wt.gapText(r.closest)}` : ""));
+  const rivals = [r.nemesis && `baş belan ${name(r.nemesis.opp)} (${wt.rec(r.nemesis.rec)})`, r.favorite && `favori rakibin ${name(r.favorite.opp)} (${wt.rec(r.favorite.rec)})`].filter(Boolean);
+  if (rivals.length) items.push(`Rakipler: ${rivals.join(" · ")}`);
+  if (r.categories.length > 1) {
+    const b = r.categories[0], w = r.categories[r.categories.length - 1];
+    items.push(`Kategori kimliği: ${wt.catWords(b.key, b.label).title} (${b.label} ${wt.rec(b.rec)}) · en zoru ${w.label} (${wt.rec(w.rec)})`);
+  }
+  items.push(r.bench.games ? `Yedek kulübesi: yedekteyken ${r.bench.games} maç oynandı, ${num(r.bench.pts)} sayı kulübede kaldı` : "Yedek kulübesi: yedekteyken oynanan maç yok");
+  items.push(`Transfer: ${mv.adds} ekleme, ${mv.drops} bırakma${mv.trades ? `, ${mv.trades} takas` : ""}`
+    + (mv.best && arrived ? ` · gelenler içinde en çok katkı veren ${arrived.name} (${mv.best.games} maç, ${wt.signedNum(mv.best.value)})` : ""));
+  if (r.luck) items.push(`Fikstür şansı: ${wt.signedNum(r.luck.value, 2)} galibiyet, ${r.luck.weeks} normal sezon haftasında`
+    + (r.luck.sweeps ? ` · ${r.luck.sweeps} haftada ligdeki herkesi yenecek takım` : ""));
+
+  const top = r.players.filter((p) => p.games > 0).slice(0, 10);
+  const sections: PSection[] = [];
+  if (top.length) sections.push({
+    heading: "Yılın oyuncuları",
+    columns: [{ label: "#", w: 0.5, align: "c" }, { label: "Oyuncu", w: 3.2, align: "l" }, { label: "Maç", w: 0.8 }, { label: "Dakika", w: 1 },
+      { label: "Sayı", w: 0.9 }, { label: "Ribaund", w: 1 }, { label: "Asist", w: 0.9 }, { label: "Üçlük", w: 0.9 }, { label: "Değer", w: 0.9 }],
+    rows: top.map((p, i) => [
+      { pill: true, text: String(i + 1) }, { text: p.name, bold: true, sub: wt.playerSub(p) || undefined },
+      String(p.games), num(Math.round(p.minutes)), num(p.totals.PTS ?? 0), num(p.totals.REB ?? 0), num(p.totals.AST ?? 0), num(p.totals["3PTM"] ?? 0),
+      { text: wt.signedNum(p.value), bold: true, color: tone(p.value) },
+    ]),
+    note: "Aktif kadrodayken oynadığı maçlar · değer: yedek seviyesinin üstündeki z-skor toplamı, her sezon kendi içinde"
+      + (r.days_missing ? ` · kutu skoru olmayan ${r.days_missing} playoff maçı sayılmadı` : ""),
+  });
+  // ---- the year's other teams
+  const peer = (k: string | undefined) => (k ? r.league.find((p) => p.person === k) : undefined);
+  const me = peer(r.me.key);
+  type Pick = { text: string; sub?: string } | null;
+  const vsRows: Cell[][] = [];
+  const vs = (label: string, rk: WRank | null, mine: Pick, pick: (p: WPeer) => Pick, gap: (g: number) => PCell) => {
+    const o = peer(rk?.other), x = o && pick(o);
+    if (!rk || !mine || !o || !x) return;
+    vsRows.push([
+      { text: label, bold: true }, { text: mine.text, bold: true, sub: mine.sub },
+      { text: `${rk.rank}/${rk.of}`, bold: true, color: rk.rank === 1 && !rk.tied ? TONE.good : undefined },
+      { team: logo(o.person), text: x.text, sub: x.sub }, gap(rk.gap),
+    ]);
+  };
+  const valueGap = (g: number): PCell => ({ text: wt.signedNum(g), bold: true, color: tone(g) });
+  const valueGapU = (g: number): PCell => ({ ...valueGap(g), text: `${wt.signedNum(g)} değer` });
+  const countGap = (unit: string, lessIsBetter = false) => (g: number): PCell =>
+    ({ text: `${g > 0 ? "+" : g < 0 ? "−" : ""}${num(Math.abs(g))} ${unit}`, bold: true, color: tone(lessIsBetter ? -g : g) });
+  // a player: his name, then (for another team) the team, then the number
+  const pl = (x: { name: string } | null | undefined, sub: string, team?: string): Pick =>
+    (x ? { text: x.name, sub: [team, sub].filter(Boolean).join(" · ") } : null);
+  if (me) {
+    const R = r.ranks;
+    const value = (x: { value: number } | null | undefined) => (x ? `${wt.signedNum(x.value)} değer` : "");
+    const games = (x: { games: number } | null | undefined) => (x ? `${x.games} maç` : "");
+    const line = (x: { line: Record<string, number> } | null | undefined) => (x ? wt.lineText(x.line, 3) : "");
+    vs("MVP", R.mvp, pl(me.mvp, value(me.mvp)), (o) => pl(o.mvp, value(o.mvp), name(o.person)), valueGapU);
+    vs("En çok oynayan", R.most_used, pl(me.most_used, games(me.most_used)), (o) => pl(o.most_used, games(o.most_used), name(o.person)), countGap("maç"));
+    vs("Yılın performansı", R.best_game, pl(me.best_game, line(me.best_game)), (o) => pl(o.best_game, line(o.best_game), name(o.person)), valueGapU);
+    vs("Yılın transferi", R.best_arrival, pl(me.best_arrival, value(me.best_arrival)), (o) => pl(o.best_arrival, value(o.best_arrival), name(o.person)), valueGapU);
+    vs("Beşlinin değeri", R.top5, { text: wt.signedNum(me.top5) }, (o) => ({ text: name(o.person), sub: wt.signedNum(o.top5) }), valueGapU);
+    vs("Kulübede kalan sayı", R.bench_pts, { text: `${num(me.bench_pts)} sayı` }, (o) => ({ text: name(o.person), sub: `${num(o.bench_pts)} sayı` }), countGap("sayı", true));
+  }
+  if (vsRows.length) sections.push({
+    heading: "Ligle karşılaştırma",
+    columns: [{ label: "Ölçü", w: 1.9, align: "l" }, { label: "Senin", w: 3, align: "l" }, { label: "Sıra", w: 0.8, align: "c" },
+      { label: "Diğer takımlarda en yüksek", w: 3.6, align: "l" }, { label: "Fark", w: 1.3 }],
+    rows: vsRows,
+    note: "Sıra: yılın takımları arasında büyükten küçüğe (kulübede en çok sayı bırakan 1.) · fark: seninki eksi diğer takımlardaki en yüksek",
+  });
+  const mvps = r.league.filter((p) => p.mvp).sort((a, b) => b.mvp!.value - a.mvp!.value);
+  if (me?.mvp && mvps.length > 1) {
+    const mine = me.mvp.value;
+    sections.push({
+      heading: "Ligin MVP'leri",
+      columns: [{ label: "#", w: 0.5, align: "c" }, { label: "Takım", w: 3.2, align: "l" }, { label: "MVP", w: 3, align: "l" },
+        { label: "Maç", w: 0.8 }, { label: "Değer", w: 1 }, { label: "Seninkiyle fark", w: 1.5 }],
+      rows: mvps.map((p) => [
+        { pill: true, text: String(1 + mvps.filter((q) => q.mvp!.value > p.mvp!.value + 1e-9).length) },
+        { team: logo(p.person), text: name(p.person), sub: p.seasons.length < r.league_seasons.length ? `yalnızca ${p.seasons.join(", ")}` : undefined },
+        { text: p.mvp!.name, bold: true }, String(p.mvp!.games), { text: wt.signedNum(p.mvp!.value), bold: true },
+        p.person === r.me.key ? { text: "sen", color: TONE.muted } : valueGap(mine - p.mvp!.value),
+      ]),
+      rowBg: mvps.map((p) => (p.person === r.me.key ? "#f1e8ff" : undefined)),
+      note: "Her takımın aktif kadrosunda en çok değer üreten oyuncu · fark: senin MVP'nin o MVP'den önde (+) ya da geride (−) olduğu değer",
+    });
+  }
+
+  sections.push({
+    heading: "Eşleşmeler",
+    columns: [{ label: "Sezon", w: 1, align: "l" }, { label: "Hafta", w: 1.4, align: "l" }, { label: "Tarih", w: 2, align: "l" },
+      { label: "Rakip", w: 3.2, align: "l" }, { label: "Skor", w: 0.9, align: "c" }, { label: "Sonuç", w: 1.3, align: "c" }],
+    rows: r.matches.map((m) => [
+      m.season, m.round, wt.span(m.start, m.end), opp(m.opp), { text: wt.score(m.score), bold: true },
+      { text: RES[m.result], bold: true, color: m.result === "W" ? TONE.good : m.result === "L" ? TONE.bad : TONE.muted },
+    ]),
+    rowBg: r.matches.map((_, i) => (i === r.biggest_win ? "#e3f6ea" : i === r.heartbreak ? "#fdecef" : undefined)),
+    note: [big && "yeşil: en fark attığın maç", hb && "kırmızı: kalbini kıran hafta"].filter(Boolean).join(" · ") || undefined,
+  });
+  if (r.categories.length) sections.push({
+    heading: "Kategoriler",
+    columns: [{ label: "Kategori", w: 2.6, align: "l" }, { label: "Galibiyet", w: 1 }, { label: "Mağlubiyet", w: 1.1 }, { label: "Beraberlik", w: 1.1 }, { label: "Kazanma oranı", w: 2.4 }],
+    rows: r.categories.map((c) => [
+      { text: wt.catWords(c.key, c.label).name, bold: true, sub: c.label }, String(c.rec[0]), String(c.rec[1]), String(c.rec[2]),
+      { text: pct(c.pct), bold: true, bar: c.pct * 100 },
+    ]),
+    note: "Kazanma oranı: beraberlik yarım galibiyet sayılır",
+  });
+  if (r.finishes.length) sections.push({
+    heading: "Sezonlar",
+    columns: [{ label: "Sezon", w: 1, align: "l" }, { label: "Takım", w: 2.4, align: "l" }, { label: "Sıra", w: 0.8, align: "c" },
+      { label: "Ne zaman", w: 2.6, align: "l" }, { label: "Kategori", w: 1.2 }, { label: "Playoff", w: 3.2, align: "l" }],
+    rows: r.finishes.map((f) => [
+      { text: f.season, bold: true }, r.seasons.find((s) => s.season === f.season)?.name ?? "–",
+      { text: f.place ? `${f.place}.` : "–", bold: true, color: f.champion ? TONE.good : undefined, sub: `${f.n} takım` },
+      f.champion ? { text: "Şampiyon", bold: true, color: TONE.good } : FINISH[f.kind],
+      wt.rec(f.record),
+      f.path.length ? f.path.map((p) => `${p.round} ${wt.score(p.score)}`).join(" · ") : f.kind === "now" ? "–" : "Playoff yok",
+    ]),
+    note: "Kategori: normal sezon kategori rekoru",
+  });
+
+  return drawPoster({
+    title: `${r.year} Paketlenmiş`, width: 1280, logo: "w:me",
+    league: store.league.name.replace(/ · \d{4}-\d{2} sezonu$/, ""),
+    subtitle: [r.me.name, r.me.manager, `${r.matches.length} eşleşme`, r.seasons.map((s) => s.season).join(" + ")].filter(Boolean).join(" · "),
+    tiles: [
+      { k: "Rekor", v: wt.rec(r.record), s: `kategoride ${wt.rec(r.cats)}`, tone: W > L ? "good" : W < L ? "bad" : "plain" },
+      { k: "MVP", v: mvp?.name ?? "–", s: mvp ? `${num(mvp.totals.PTS ?? 0)} sayı · ${mvp.games} maç${r.ranks.mvp ? ` · ligde ${r.ranks.mvp.rank}.` : ""}` : undefined },
+      { k: "En çok oynayan", v: used?.name ?? "–", s: used ? `${used.games} maç · ${num(Math.round(used.minutes))} dakika` : undefined },
+      { k: "En fark attığın maç", v: big ? wt.score(big.score) : "–", s: big ? `${name(big.opp)} · ${big.round}` : undefined },
+    ],
+    bullets: { heading: "Yılın öne çıkanları", items },
+    sections,
+    footer: r.first && r.last
+      ? `${wt.day(r.first)} ${r.first.slice(0, 4)} – ${wt.day(r.last)} ${r.last.slice(0, 4)} arasında oynanan eşleşmeler · hesap tarayıcıda, Yahoo verisinden`
+      : "Hesap tarayıcıda, Yahoo verisinden",
+  }, await loadLogoUrls(urls));
 }

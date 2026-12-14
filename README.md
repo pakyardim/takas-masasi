@@ -27,6 +27,11 @@ Uygulama **statik bir site**: lig verisini tek bir dosyadan (`data/league.json`)
 8. **Transferler:** Serbest oyuncu eklemelerinin ve takasların, oyuncunun yeni takımında ürettiği değere göre sıralaması.
 9. **Sakatlıklar:** Takım ve oyuncu bazında IL günleri, kaçırılan maçlar ve kaybedilen değer.
 
+**2026 Paketlenmiş** (yıl sonu sekmesi; Aralık sonuna kadar yalnızca geliştirmede görünür, bkz. [Yayına alma](#yayına-alma-vercel)): Seçili takımın 2026 yılı, tam ekran hikâyeler halinde. Hikâyeler sırayla yılın karnesi, büyük sayılar, en çok güvendiğin oyuncu, MVP, ligin MVP'leri, yılın beşlisi, yılın performansı, yedek kulübesi, yılın transferi, kategori kimliği, en fark attığın maç, kalbini kıran hafta, baş belan ve favori rakibin, sezon sonuçları ve fikstür şansı. Oyuncu gösteren hikâyeler aynı ölçüde ligdeki sırayı ve öndeki takımla farkı da verir: "ligin MVP'leri" her takımın MVP'sini seninkiyle farkıyla sıralar; en çok oynayan, beşli, performans, yedek kulübesi ve transfer hikâyelerinde de bir karşılaştırma satırı var. Karşılaştırmaya yıl içinde eşleşme oynayan bütün takımlar girer; yalnızca bir sezonda oynayan takım o sezonun etiketiyle görünür. Son hikâyede iki görsel düğmesi var: 1080×1920 hikâye görseli ve özet görseli (özet görselinde "Ligle karşılaştırma" ve "Ligin MVP'leri" tabloları da var).
+- Yıl, iki sezonun yarısından oluşur: 2025-26'nın ikinci yarısı (playoff dahil) ve 2026-27'nin ilk yarısı. Son günü 2026'da olan bütün bitmiş eşleşmeler sayılır, yani 29 Aralık 2025'te başlayan hafta da dahil. Oyuncu sayıları bu eşleşmelerin günlük kutu skorlarından gelir; transferler takvim yılına göre sayılır.
+- Menajer sezondan sezona şu sırayla takip edilir: aynı takım numarası ve menajer; yoksa iki sezonda da bir kez geçen menajer adı; yoksa aynı takım adı.
+- Hikâyeler dokunarak ilerler: sağa dokun ileri, sol kenara dokun geri, basılı tutunca durur, aşağı kaydırınca kapanır. Klavyede ok tuşları, boşluk ve Esc kullanılır.
+
 **Eski sezonlar:** Üstteki **Sezon** seçicisinden okunmuş bir eski sezon seçilince bütün sekmeler o sezonu gösterir (Güç Sıralaması hariç; o bugünkü kadroları kullanır). Eski sezonda tablolar playoff hariç normal sezonu kapsar (playoff'lar Playoff sekmesinde), haftalık toplamlar Yahoo'nun resmi rakamlarıdır, Puan Durumu'nda Yahoo'nun kendi sırası da görünür. Takas Analizi sezon sonu kadroları ve sezon ortalamalarıyla çalışır. Seçim adreste durur (`?sezon=2025`), bağlantı paylaşılabilir.
 
 Her sekmede bir **görsel oluştur** düğmesi var: o sayfadaki sonucu paylaşılabilir tek bir görsele çevirir (PNG / JPG / panoya kopyala).
@@ -86,6 +91,13 @@ Komut siteyi derler, `data/` klasöründeki lig verisini ve logoları içine koy
 2. Komut Vercel girişi ister, sonra klasörü bir Vercel projesine bağlar (`vercel link`): mevcut projeni seç ya da yeni oluştur. Bağlantı `.vercel/` klasöründe saklanır (repoya girmez).
 
 Sonraki güncellemeler: eklentiyle senkronize et, sonra `scripts/publish.sh`.
+
+**2026 Paketlenmiş'i açmak (Aralık sonu):** Sekme bir bayrağın arkasında (`web/src/flags.ts`). `npm run dev` ile her zaman görünür. Normal `scripts/publish.sh` yayınında görünmez; kodu derlenmiş siteye hiç girmez. Açmak için:
+
+1. Yılın son eşleşmesi bittikten sonra eklentiyle senkronize et. Son günü 2026'da olan eşleşmeler sayılır; Ocak'ta biten hafta 2027'ye kalır.
+2. Şu komutla yayınla: `VITE_WRAPPED=1 scripts/publish.sh`
+
+Sonraki her yayında da `VITE_WRAPPED=1` ver, yoksa sekme kalkar. Bayrağı kalıcı açmak için `web/src/flags.ts` içinde `WRAPPED` değerini `true` yap.
 
 **Önemli:** Vercel projesi GitHub'a bağlıysa her push verisiz bir site yayınlar ve canlı siteyi bozar. Vercel'de proje ayarlarından Git bağlantısını kaldır (Settings → Git → Disconnect) ya da `main` için otomatik yayını kapat.
 
@@ -161,6 +173,8 @@ npm run build      # tip kontrolü + derleme
 | `web/src/engine/history.ts`                   | Eski sezonların listesi, "Tüm sezonlar" tablosu ve playoff geçmişi                       |
 | `web/src/engine/playoffs.ts`                  | Playoff eşleşme ağacı, maç skorları ve son sıralama                                      |
 | `web/src/engine/leaders.ts`                   | Kategori liderleri (oyuncular ve menajerler)                                             |
+| `web/src/engine/wrapped.ts`                   | 2026 Paketlenmiş: bir takımın takvim yılı, iki sezona yayılan                            |
+| `web/src/wrapped/`, `web/src/flags.ts`        | Paketlenmiş hikâyeleri, metinleri, hikâye görseli ve yayın bayrağı                       |
 | `web/src/engine/api.ts`                       | Sekmelerin kullandığı sorgular                                                           |
 | `web/src/tabs/`                               | Her sekme ayrı bir bileşen                                                               |
 | `web/src/share.ts`, `poster.ts`, `posters.ts` | Paylaşılabilir görseller                                                                 |
@@ -183,3 +197,9 @@ Motor ilk olarak Python'da yazılmıştı; TypeScript'e taşınırken gerçek li
 - Playoff: eşleşmeler ve skorlar Yahoo'nun playoff haftalarındaki maçlarından ve haftalık toplamlarından gelir (eski sezonlarda playoff günleri okunmaz). Normal sezon sırası sitenin hesabıdır (H2H kategori oranı); Yahoo'nun eşitlik bozma kuralı farklı olabileceği için kimin playoff'a girdiği ve kimin bay geçtiği oynanan maçlardan okunur. Kategoride berabere biten bir playoff maçında üst sıradaki takım tur atlamış sayılır (Yahoo'nun playoff eşitlik kuralı okunmuyor). Okunmuş dört eski sezonda hesaplanan son sıralama Yahoo'nun sezon sonu sıralamasıyla birebir aynı.
 - Kategori liderleri: sıralamaya en çok maç oynayanın en az yarısı kadar maç oynayanlar girer. Yüzde kategorilerinde bunların ortanca deneme sayısı (maç başı), top kaybında ortanca süre de şarttır; az oynayan biri bu kategorilerde lider görünmesin diye. Son 30/14/7 gün ortalamaları yalnızca kadrodaki oyuncular için okunur, serbest oyuncular yalnızca sezon ortalamasında vardır. Eski sezonlarda yalnızca sezon ortalaması var.
 - "Tüm sezonlar" sezonları menajer adına göre birleştirir. Menajer adı Yahoo'nun takımlar sayfasından okunur; bir sezonda okunamazsa takım adına göre birleştirilir. "Yahoo sırası" Yahoo'nun o sezon için gösterdiği puan durumudur (playoff sonuçlarını içerebilir).
+- 2026 Paketlenmiş:
+  - Eski sezonların playoff günleri okunmaz. Bu yüzden 2025-26 playoff maçları rekora ve kategori sayılarına girer, oyuncu sayılarına girmez; sayfa bunu ayrıca yazar.
+  - Oyuncu değeri her sezonda o sezonun ölçüsüyle hesaplanır, sonra toplanır.
+  - Ligle karşılaştırmada da aynı kural geçerli: her takımın oyuncu sayıları yalnızca günleri okunan maçlardan gelir, yani 2025-26 playoff maçları hiçbir takımın oyuncu sayılarına girmez. Sezonlardan yalnızca birinde oynayan takım, karşılaştırmaya o sezonun sayılarıyla girer.
+  - Eski sezon dosyalarında çoğu oyuncunun NBA takımı ve pozisyonu yok. Görünen takım ve pozisyon, bilgiyi içeren en yeni sezondan gelir.
+  - Menajerler adla eşleştirilir. Aynı adı taşıyan iki menajer varsa takım numarasına ve takım adına bakılır.
