@@ -9,6 +9,10 @@ const MONTHS_IN = ["Ocak'ta", "Şubat'ta", "Mart'ta", "Nisan'da", "Mayıs'ta", "
 const d = (iso: string) => +iso.slice(8, 10), m = (iso: string) => +iso.slice(5, 7) - 1;
 
 /** "12 Mart" */
+/** Monday first, as the engine counts weekdays; plural for "on Mondays" */
+export const WEEKDAYS = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+export const WEEKDAYS_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+export const WEEKDAYS_ON = ["pazartesileri", "salıları", "çarşambaları", "perşembeleri", "cumaları", "cumartesileri", "pazarları"];
 export const day = (iso: string) => `${d(iso)} ${MONTHS[m(iso)]}`;
 /** "12 Mart'ta" */
 export const dayIn = (iso: string) => `${d(iso)} ${MONTHS_IN[m(iso)]}`;

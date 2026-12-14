@@ -33,7 +33,19 @@ export interface RawStore {
 }
 
 /** A manager's name as Yahoo prints it, without badges glued to it ("Osman SerhatCommissioner"). */
-export const cleanManager = (m?: string) => (m ?? "").replace(/\s*\((you|sen)\)\s*$/i, "").replace(/\s*(co-?)?commissioner\s*$/i, "").trim();
+export const cleanManager = (m?: string) => {
+  const name = (m ?? "").replace(/\s*\((you|sen)\)\s*$/i, "").replace(/\s*(co-?)?commissioner\s*$/i, "").trim();
+  // Yahoo hides the managers of some old seasons; a hidden one is no name (matched by team name), not one manager
+  return /^-*\s*hidden\s*-*$/i.test(name) ? "" : name;
+};
+
+/** Manager names set by hand where Yahoo hid them: league id -> team id -> manager
+ *  (data/history/managers.json, kept apart so reading a season again does not undo it). */
+export type ManagerFixes = Record<string, Record<string, string>>;
+export function applyManagerFixes<T extends { id: string; manager?: string }>(leagueId: string, teams: T[], fixes: ManagerFixes): T[] {
+  const fix = fixes[leagueId];
+  return fix ? teams.map((t) => (fix[t.id] ? { ...t, manager: fix[t.id] } : t)) : teams;
+}
 
 /** 2025 -> "2025-26" */
 export const seasonLabel = (y: number | null | undefined) => (y ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : "Sezon ?");

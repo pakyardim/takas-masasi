@@ -2,11 +2,11 @@
 // bench games, no transfers... -> a story that says so, or none). Words come from text.ts.
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import type { WCat, WFinish, WMatch, WPeer, WPerson, WPlayer, WRank, WRival, WrappedReport } from "../engine/wrapped";
+import type { WCat, WFinish, WMatch, WPeer, WPerson, WPlayer, WRank, WRival, WTrade, WrappedReport } from "../engine/wrapped";
 import { num } from "../store";
 import type { Slide } from "./Stories";
 import {
-  arrivalFrom, catValue, catWords, coverage, dayInOf, dayOf, gapText, lineParts, lineText, pctText, playerSub, rec, RESULT, score, signedNum, span, yearIn,
+  arrivalFrom, catValue, catWords, coverage, dayInOf, dayOf, gapText, lineParts, lineText, pctText, playerSub, rec, RESULT, score, signedNum, span, WEEKDAYS_ON, WEEKDAYS_SHORT, yearIn,
 } from "./text";
 
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -65,6 +65,25 @@ function Team({ p, sub }: { p: WPerson | undefined; sub?: string }) {
 const Stat = ({ v, u, d = 0, delay = 0 }: { v: number; u: string; d?: number; delay?: number }) => (
   <div class="wr-stat"><b><Num v={v} d={d} delay={delay} /></b><span>{u}</span></div>
 );
+/** Where this team sits among the year's teams on one number: a dot per team, left low, right high. */
+function Strip({ values, mine, d = 0, ends }: { values: number[]; mine: number; d?: number; ends?: [string, string] }) {
+  const lo = Math.min(...values), hi = Math.max(...values), at = (x: number) => (hi > lo ? ((x - lo) / (hi - lo)) * 100 : 50);
+  let skipped = false;   // draw this team's dot once, on top
+  return (
+    <div class="wr-strip" aria-hidden="true">
+      {values.map((x, i) => {
+        if (!skipped && Math.abs(x - mine) < 1e-9) { skipped = true; return null; }
+        return <i key={i} style={{ left: `${at(x)}%`, "--d": `${d + 0.04 * i}s` }} />;
+      })}
+      <b style={{ left: `${at(mine)}%`, "--d": `${d + 0.5}s` }} />
+      {ends && <span class="ends"><span>{ends[0]}</span><span>{ends[1]}</span></span>}
+    </div>
+  );
+}
+/** A ring filled to a share, with the share inside. */
+const Ring = ({ share }: { share: number }) => (
+  <div class="wr-ring" style={{ "--p": `${Math.max(0, Math.min(1, share)) * 100}` }}><span>{pctText(share)}</span></div>
+);
 const where = (m: WMatch) => `${m.season} · ${m.round} · ${span(m.start, m.end)}`;
 
 /** A matchup's categories, side by side: mine, the category, theirs. */
@@ -92,6 +111,14 @@ export function buildSlides(r: WrappedReport): Slide[] {
   const R = r.ranks, myKey = r.me.key;
   const peer = (k: string | undefined) => (k ? r.league.find((p) => p.person === k) : undefined);
   const teamOf = (k: string) => who(k)?.name ?? "?";
+  const sideOf = (t: WTrade, k: string) => t.sides.find((x) => x.person === k);
+  /** "5 Ocak'ta takasla geldi (karşı taraf: X)." for a player this team got in a trade of the year */
+  const tradeIn = (k: string) => {
+    const t = [...r.trades].reverse().find((x) => sideOf(x, myKey)?.players.some((q) => q.player === k));
+    if (!t) return null;
+    const others = t.sides.filter((x) => x.person !== myKey).map((x) => teamOf(x.person));
+    return `${dayInOf(t.date, Y)} takasla geldi${others.length ? ` (karşı taraf: ${others.join(", ")})` : ""}.`;
+  };
   const partial = (p: WPeer) => p.seasons.length < r.league_seasons.length;
   /** where a number stands among the year's teams, in one line: first, sharing first, or behind the leader */
   const versus = (rk: WRank | null, pick: (p: WPeer) => { name: string; num: string } | null, what: string, firstText: string) => {
@@ -135,6 +162,9 @@ export function buildSlides(r: WrappedReport): Slide[] {
           <div><b><Num v={L} delay={500} /></b><span>mağlubiyet</span></div>
           {T ? <div><b><Num v={T} delay={500} /></b><span>beraberlik</span></div> : null}
         </In>
+        <In d={0.8} class="wr-results" aria-hidden="true">
+          {r.matches.map((m, i) => <i key={i} class={`${m.result}${i && m.season !== r.matches[i - 1].season ? " gap" : ""}`} style={`--d:${0.9 + 0.035 * i}s`} />)}
+        </In>
         <In d={1.1} class="wr-text">Kategori kategori: {r.cats[0]} kazandın, {r.cats[1]} kaybettin{r.cats[2] ? `, ${r.cats[2]} berabere` : ""}.</In>
         {r.streak && <In d={1.5} class="wr-chip">En uzun serin: üst üste {r.streak.n} galibiyet ({span(r.matches[r.streak.from].start, r.matches[r.streak.to].end, Y)})</In>}
         <In d={1.9} class="wr-text big">{W > L ? "Yılı artıda kapattın." : W < L ? "Rekor ekside. Ama hikâye burada bitmiyor." : "Ne artı ne eksi: tam ortada."}</In>
@@ -142,26 +172,40 @@ export function buildSlides(r: WrappedReport): Slide[] {
     </>,
   });
 
-  // ---- 3. the big numbers
+  // ---- 3. the big numbers, each against the league (by the average per matchup)
   const tot = r.totals;
+  const perMatch = (k: string) => r.league.filter((p) => typeof p.totals[k] === "number" && p.matches).map((p) => p.totals[k] / p.matches);
+  const myPer = (k: string) => (tot[k] ?? 0) / Math.max(1, r.matches.length);
+  const NUMS: [string, string][] = [["REB", "ribaund"], ["AST", "asist"], ["3PTM", "üçlük"], ["ST", "top çalma"], ["BLK", "blok"]];
+  const ptsRank = R.totals.PTS;
+  const ptsLine = !ptsRank ? null : ptsRank.rank === 1
+    ? (ptsRank.tied ? "Eşleşme başına sayıda ligin zirvesini paylaşıyorsun." : `Eşleşme başına sayıda ligin zirvesindesin: ${ptsRank.of} takımın hepsinden fazla.`)
+    : `Eşleşme başına sayıda ligde ${ptsRank.rank}. sıradasın: ${ptsRank.of} takımdan ${ptsRank.ahead} tanesini geride bıraktın.`;
   add({
-    id: "numbers", label: "Büyük sayılar", theme: "numbers", ms: 7500,
+    id: "numbers", label: "Büyük sayılar", theme: "numbers", ms: 10000,
     view: () => <>
       <Deco />
-      <div class="wr-body">
+      <div class="wr-body dense">
         <In class="wr-kicker">Takımın {inY}</In>
         <In d={0.2} class="wr-mega"><Num v={tot.PTS ?? 0} delay={200} ms={1600} /></In>
         <In d={0.3} class="wr-title">sayı attı.</In>
-        <In d={0.8} class="wr-stats">
-          <Stat v={tot.REB ?? 0} u="ribaund" delay={800} />
-          <Stat v={tot.AST ?? 0} u="asist" delay={900} />
-          <Stat v={tot["3PTM"] ?? 0} u="üçlük" delay={1000} />
-          <Stat v={tot.ST ?? 0} u="top çalma" delay={1100} />
-          <Stat v={tot.BLK ?? 0} u="blok" delay={1200} />
-          <Stat v={r.active.players} u="farklı oyuncu" delay={1300} />
-        </In>
-        <In d={1.6} class="wr-text">Aktif kadroda {num(r.active.games)} maç, {num(Math.round(r.active.minutes))} dakika.</In>
+        {ptsRank && <In d={0.7} class="wr-strip-row big"><Strip values={perMatch("PTS")} mine={myPer("PTS")} d={0.8} /></In>}
+        {ptsLine && <In d={0.9} class="wr-text small">{ptsLine}</In>}
+        <div class="wr-lgrid">
+          {NUMS.map(([k, u], i) => {
+            const rk = R.totals[k];
+            return (
+              <In d={1.2 + 0.12 * i} key={k} class="wr-lg">
+                <b><Num v={tot[k] ?? 0} delay={1200 + 120 * i} /></b><span>{u}</span>
+                {rk ? <Strip values={perMatch(k)} mine={myPer(k)} d={1.3 + 0.12 * i} /> : <span />}
+                <em>{rk ? `${rk.rank}.` : ""}</em>
+              </In>
+            );
+          })}
+        </div>
+        <In d={2} class="wr-text small">{r.active.players} farklı oyuncu, aktif kadroda {num(r.active.games)} maç.</In>
       </div>
+      <In d={2.2} class="wr-foot">Her nokta bir takım: eşleşme başına ortalaması, sağda en yüksek. Parlak olan sensin; sıra da bu ortalamaya göre ({ptsRank?.of ?? r.league.length} takım).</In>
     </>,
   });
 
@@ -186,6 +230,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
             <Stat v={used.days} u="gün kadronda" delay={1200} />
           </In>
           <In d={1.6} class="wr-text">Aktif kadronda oynanan her {every} maçtan biri onundu.</In>
+          {tradeIn(used.key) && <In d={1.8} class="wr-text small">{tradeIn(used.key)}</In>}
           {usedVs && <In d={2.1} class="wr-chip">{usedVs}</In>}
         </div>
       </>,
@@ -213,7 +258,8 @@ export function buildSlides(r: WrappedReport): Slide[] {
             <Stat v={mvp.totals.ST ?? 0} u="top çalma" delay={1400} />
             <Stat v={mvp.totals.BLK ?? 0} u="blok" delay={1500} />
           </In>
-          <In d={1.8} class="wr-text">Aktif kadronun sayılarındaki payı: {pctText(share)}.</In>
+          <In d={1.8} class="wr-share"><Ring share={share} /><span>Aktif kadronun attığı sayıların bu kadarı onun.</span></In>
+          {tradeIn(mvp.key) && <In d={2.0} class="wr-chip">{tradeIn(mvp.key)}</In>}
         </div>
         <In d={2.2} class="wr-foot">Katkı: aktif kadrodayken ürettiği değer (yedek seviyesinin üstündeki z-skor toplamı).</In>
       </>,
@@ -290,6 +336,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
             ))}
           </ol>
           {topVs && <In d={1.9} class="wr-text">{topVs}</In>}
+          {t5 && <In d={2.1} class="wr-strip-row"><Strip values={r.league.filter((p) => p.mvp).map((p) => p.top5)} mine={peer(myKey)?.top5 ?? 0} d={2.2} ends={["ligin en düşük beşlisi", "en yükseği"]} /></In>}
         </div>
         <In d={2.3} class="wr-foot">Sıra ve sağdaki sayı: aktif kadrodayken ürettikleri değer.</In>
       </>,
@@ -317,6 +364,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
             {bg.line.FGA ? <div class="wr-stat"><b>{bg.line.FGM ?? 0}/{bg.line.FGA}</b><span>şut</span></div> : null}
           </In>
           {m && <In d={1.6} class="wr-text">O hafta: {who(m.opp)?.name} karşısında {score(m.score)} {RESULT[m.result]}.</In>}
+          {tradeIn(bgp.key) && <In d={1.8} class="wr-text small">{bgp.name} {tradeIn(bgp.key)}</In>}
           {gameVs && <In d={2.1} class="wr-chip">{gameVs}</In>}
         </div>
         {m && <In d={2} class="wr-foot">{where(m)}</In>}
@@ -354,6 +402,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
           {bench.best && bbp && <In d={1.6} class="wr-chip">En acısı: {dayInOf(bench.best.date, Y)} {bbp.name} yedekteyken {lineText(bench.best.line, 3)} yaptı.</In>}
           {most && bench.most!.games >= 3 && <In d={2.1} class="wr-text">Kulübenin müdavimi: {most.name}, {bench.most!.games} maçını yedekte geçirdi.</In>}
           {benchVs && <In d={2.5} class="wr-text">{benchVs}</In>}
+          {bp && <In d={2.7} class="wr-strip-row"><Strip values={r.league.filter((p) => p.mvp).map((p) => p.bench_pts)} mine={bench.pts} d={2.8} ends={["kulübede en az sayı", "en çok"]} /></In>}
         </>}
       </div>
     </>,
@@ -361,10 +410,16 @@ export function buildSlides(r: WrappedReport): Slide[] {
 
   // ---- 9. moves
   const mv = r.moves, arrived = player(mv.best?.player);
+  // the busiest day and weekday, only when there is a pattern to tell (more than one move)
+  const bz = mv.busiest && mv.busiest.adds + mv.busiest.drops > 1 ? mv.busiest : null;
+  const busy = [
+    bz && `En hareketli günün ${dayOf(bz.date, Y)}: ${[bz.adds && `${bz.adds} ekleme`, bz.drops && `${bz.drops} bırakma`].filter(Boolean).join(", ")}.`,
+    mv.weekday && mv.weekday.of > 2 && `En çok ${WEEKDAYS_ON[mv.weekday.day]} hamle yaptın: ${mv.weekday.of} hamlenin ${mv.weekday.moves} tanesi.`,
+  ].filter(Boolean).join(" ");
   const movesVs = versus(R.best_arrival, (o) => o.best_arrival && { name: o.best_arrival.name, num: `${signedNum(o.best_arrival.value)} değer` },
     "en iyi transferleri", "Ligin en iyi transferi de bu.");
   add({
-    id: "moves", label: "Yılın transferi", theme: "moves", ms: 8500,
+    id: "moves", label: "Yılın transferi", theme: "moves", ms: 9500,
     view: () => <>
       <Deco />
       <div class="wr-body">
@@ -375,6 +430,14 @@ export function buildSlides(r: WrappedReport): Slide[] {
         </> : <>
           <In d={0.2} class="wr-text">{inY} {mv.adds} oyuncu ekledin, {mv.drops} oyuncu bıraktın{mv.trades ? `, ${mv.trades} takas yaptın` : ""}.</In>
           {mv.rank && <In d={0.5} class="wr-chip">{mv.rank === 1 ? "Ligin en hareketli menajeri sendin." : `Eklemede ligde ${mv.rank}. sıradasın (${mv.of} menajer).`}</In>}
+          {busy && <In d={0.7} class="wr-text small">{busy}</In>}
+          {mv.weekday && mv.weekday.of > 2 && <In d={0.8} class="wr-week" aria-hidden="true">
+            {mv.weekday.all.map((n, i) => (
+              <div key={i} class={i === mv.weekday!.day ? "top" : ""}>
+                <i style={{ height: `${(n / Math.max(...mv.weekday!.all)) * 100}%`, "--d": `${0.9 + 0.06 * i}s` }} /><span>{WEEKDAYS_SHORT[i]}</span>
+              </div>
+            ))}
+          </In>}
           {mv.best && arrived ? <>
             <In d={0.9} class="wr-text">Gelenler içinde en çok katkı veren:</In>
             <In d={1.2} pop class="wr-name accent">{arrived.name}</In>
@@ -390,6 +453,45 @@ export function buildSlides(r: WrappedReport): Slide[] {
       </div>
     </>,
   });
+
+  // ---- 9b. the trade of the year: this team's, or the league's when it made none
+  const myT = r.my_trade != null ? r.trades[r.my_trade] : null, lgT = r.league_trade != null ? r.trades[r.league_trade] : null;
+  const shownT = myT ?? lgT;
+  if (shownT) {
+    const mineN = r.trades.filter((t) => sideOf(t, myKey)).length;
+    const sides = myT ? [sideOf(myT, myKey)!, ...myT.sides.filter((x) => x.person !== myKey)] : [...shownT.sides].sort((a, b) => b.value - a.value);
+    const partners = sides.filter((x) => x.person !== myKey).map((x) => teamOf(x.person)).join(", ");
+    const mySide = myT ? sides[0] : null, others = sides.slice(myT ? 1 : 0);
+    const diff = mySide && others.length === 1 ? mySide.value - others[0].value : null;
+    const spread = (t: WTrade) => Math.max(...t.sides.map((x) => x.value)) - Math.min(...t.sides.map((x) => x.value));
+    add({
+      id: "trade", label: myT ? "Yılın takası" : "Ligin yılın takası", theme: "trade", ms: 10000,
+      view: () => <>
+        <Deco flip />
+        <div class="wr-body dense">
+          <In class="wr-kicker">{myT ? "Yılın takası" : "Ligin yılın takası"}</In>
+          <In d={0.2} class="wr-text">{myT
+            ? `${dayInOf(myT.date, Y)} ${partners} ile takas yaptın.${mineN > 1 ? ` Yılın ${mineN} takasından, iki taraf arasındaki farkın en büyük olduğu bu.` : ""}`
+            : `${inY} takas yapmadın. Ligde iki taraf arasındaki farkın en büyük olduğu takas ${dayOf(shownT.date, Y)} tarihliydi:`}</In>
+          <div class="wr-trade">
+            {sides.map((x, i) => (
+              <In d={0.5 + 0.3 * i} key={x.person} class={`wr-tside${x.person === myKey ? " me" : ""}`}>
+                <h4><Logo p={who(x.person)} size="s" /><span>{x.person === myKey ? "Sana gelenler" : `${teamOf(x.person)} aldı`}</span><em class={x.value > 0.05 ? "up" : x.value < -0.05 ? "down" : ""}>{signedNum(x.value)}</em></h4>
+                {x.players.slice(0, 4).map((q) => (
+                  <div class="row" key={q.player}><b>{q.name}</b><span>{q.games} maç</span><span class="v">{signedNum(q.value)}</span></div>
+                ))}
+                {x.players.length > 4 && <div class="row more">+{x.players.length - 4} oyuncu daha</div>}
+              </In>
+            ))}
+          </div>
+          {diff != null && <In d={1.4} class="wr-chip">{Math.abs(diff) < 0.05 ? "Şimdiye kadar iki taraf da aynı değeri aldı."
+            : diff > 0 ? `Şimdiye kadar fark senin lehine: ${num(diff, 1)} değer.` : `Şimdiye kadar fark ${partners} lehine: ${num(-diff, 1)} değer.`}</In>}
+          {myT && lgT && lgT !== myT && <In d={1.7} class="wr-text small">Ligin yılın takası: {lgT.sides.map((x) => teamOf(x.person)).join(" – ")}, {dayOf(lgT.date, Y)}. Taraflar arasındaki fark {num(spread(lgT), 1)} değer.</In>}
+        </div>
+        <In d={2} class="wr-foot">Değer: oyuncunun takastan sonra yeni takımının aktif kadrosunda, takımdan ayrılana kadar ürettiği değer.</In>
+      </>,
+    });
+  }
 
   // ---- 10. category identity
   if (r.categories.length >= 2) {

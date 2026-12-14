@@ -2,7 +2,7 @@
 // response has mentioned. Components read it while rendering; it is not reactive
 // (responses register their players before the state that renders them is set).
 import { LocalApi } from "./engine/api";
-import { LeagueData, seasonLabel, type RawStore } from "./engine/data";
+import { applyManagerFixes, LeagueData, seasonLabel, type ManagerFixes, type RawStore } from "./engine/data";
 import { allTime, playoffHistory, seasonSummary, type AllTime, type HistoryIndex, type HistoryIndexEntry, type PlayoffHistory, type SeasonSummary } from "./engine/history";
 import type { Category, League, Player, Players } from "./types";
 
@@ -48,7 +48,7 @@ export async function loadLeague(url = "./data"): Promise<void> {
   const r = await fetch(entry ? `${dataUrl}/history/${entry.file}` : `${dataUrl}/league.json`, { cache: "no-cache" });
   if (r.status === 404 && !entry) throw new Error("NO_DATA");
   if (!r.ok) throw new Error(`Lig verisi yüklenemedi (${r.status}).`);
-  const data = new LeagueData((await r.json()) as RawStore, dataUrl, { archived: !!entry });
+  const data = new LeagueData(fixed((await r.json()) as RawStore), dataUrl, { archived: !!entry });
   local = new LocalApi(data);
   const d = local.league();
 
@@ -90,13 +90,29 @@ export function setSeason(key: string) {
 }
 
 // ---------------------------------------------------------------- old seasons side by side
+/** Managers Yahoo hid, named by hand (data/history/managers.json: {"seasons": {league id: {team id: name}}}). */
+let managerFixes: ManagerFixes = {};
+async function loadManagerFixes(): Promise<ManagerFixes> {
+  try {
+    const r = await fetch(`${dataUrl}/history/managers.json`, { cache: "no-cache" });
+    return r.ok ? ((await r.json()) as { seasons?: ManagerFixes }).seasons ?? {} : {};
+  } catch {
+    return {};                     // none written, or a host's HTML "not found" page
+  }
+}
+function fixed(raw: RawStore): RawStore {
+  if (raw.base) raw.base.teams = applyManagerFixes(raw.base.league_id, raw.base.teams, managerFixes);
+  return raw;
+}
+
 /** The list of old seasons; empty when none has been read. */
 async function loadHistoryIndex(): Promise<HistoryIndex> {
+  managerFixes = await loadManagerFixes();
   const r = await fetch(`${dataUrl}/history/index.json`, { cache: "no-cache" });
   if (!r.ok) return { seasons: [] };
   try {
     const idx = (await r.json()) as HistoryIndex;
-    return { seasons: idx.seasons ?? [] };
+    return { seasons: (idx.seasons ?? []).map((e) => ({ ...e, teams: applyManagerFixes(e.league_id, e.teams ?? [], managerFixes) })) };
   } catch {
     return { seasons: [] };        // a host's HTML "not found" page served with status 200
   }
@@ -106,7 +122,7 @@ async function loadHistoryIndex(): Promise<HistoryIndex> {
 export async function fetchSeason(e: HistoryIndexEntry): Promise<LeagueData> {
   const r = await fetch(`${dataUrl}/history/${e.file}`, { cache: "no-cache" });
   if (!r.ok) throw new Error(`Sezon dosyası yüklenemedi (${r.status}).`);
-  return new LeagueData((await r.json()) as RawStore, dataUrl, { archived: true });
+  return new LeagueData(fixed((await r.json()) as RawStore), dataUrl, { archived: true });
 }
 
 /** The season on screen, as the in-browser engine reads it. */

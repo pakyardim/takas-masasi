@@ -8,7 +8,7 @@ import type {
 } from "./types";
 import { playerFacts, playerSub, PROFILE_NOTE, teamFacts, teamSub, type Fact, type FactSection } from "./profileFacts";
 import { recPct, type AllTime, type PlayoffHistory, type PlayoffWho } from "./engine/history";
-import type { WFinish, WPeer, WRank, WrappedReport } from "./engine/wrapped";
+import type { WFinish, WPeer, WRank, WTrade, WrappedReport } from "./engine/wrapped";
 import * as wt from "./wrapped/text";
 
 const allLogos = () => loadLogos(store.league.teams.map((t) => t.key));
@@ -607,6 +607,8 @@ export async function wrappedPoster(r: WrappedReport) {
   items.push(r.bench.games ? `Yedek kulübesi: yedekteyken ${r.bench.games} maç oynandı, ${num(r.bench.pts)} sayı kulübede kaldı` : "Yedek kulübesi: yedekteyken oynanan maç yok");
   items.push(`Transfer: ${mv.adds} ekleme, ${mv.drops} bırakma${mv.trades ? `, ${mv.trades} takas` : ""}`
     + (mv.best && arrived ? ` · gelenler içinde en çok katkı veren ${arrived.name} (${mv.best.games} maç, ${wt.signedNum(mv.best.value)})` : ""));
+  if (mv.busiest && mv.weekday && mv.weekday.of > 2) items.push(`En hareketli gün: ${wt.dayOf(mv.busiest.date, r.year)} (${mv.busiest.adds} ekleme, ${mv.busiest.drops} bırakma)`
+    + ` · en çok ${wt.WEEKDAYS[mv.weekday.day]} günleri, ${mv.weekday.of} ekleme ve bırakmanın ${mv.weekday.moves} tanesi`);
   if (r.luck) items.push(`Fikstür şansı: ${wt.signedNum(r.luck.value, 2)} galibiyet, ${r.luck.weeks} normal sezon haftasında`
     + (r.luck.sweeps ? ` · ${r.luck.sweeps} haftada ligdeki herkesi yenecek takım` : ""));
 
@@ -664,6 +666,27 @@ export async function wrappedPoster(r: WrappedReport) {
     rows: vsRows,
     note: "Sıra: yılın takımları arasında büyükten küçüğe (kulübede en çok sayı bırakan 1.) · fark: seninki eksi diğer takımlardaki en yüksek",
   });
+  // ---- the team's numbers against the league, by the average per matchup
+  const NUMS: [string, string][] = [["PTS", "Sayı"], ["REB", "Ribaund"], ["AST", "Asist"], ["3PTM", "Üçlük"], ["ST", "Top çalma"], ["BLK", "Blok"]];
+  const per = (p: WPeer, k: string) => (p.matches ? (p.totals[k] ?? 0) / p.matches : 0);
+  const numRows = me ? NUMS.flatMap(([k, label]): Cell[][] => {
+    const rk = r.ranks.totals[k], o = peer(rk?.other);
+    if (!rk || !o) return [];
+    return [[
+      { text: label, bold: true }, num(r.totals[k] ?? 0), { text: num(per(me, k), 1), bold: true },
+      { text: `${rk.rank}/${rk.of}`, bold: true, color: rk.rank === 1 && !rk.tied ? TONE.good : undefined },
+      { team: logo(o.person), text: name(o.person), sub: `${num(per(o, k), 1)} eşleşme başına` },
+      { text: `${rk.gap > 0 ? "+" : rk.gap < 0 ? "−" : ""}${num(Math.abs(per(me, k) - per(o, k)), 1)}`, bold: true, color: tone(rk.gap) },
+    ]];
+  }) : [];
+  if (numRows.length) sections.push({
+    heading: "Takımın sayıları ligde",
+    columns: [{ label: "Kategori", w: 1.6, align: "l" }, { label: "Toplam", w: 1.2 }, { label: "Eşleşme başına", w: 1.6 }, { label: "Sıra", w: 0.8, align: "c" },
+      { label: "Diğer takımlarda en yüksek", w: 3.4, align: "l" }, { label: "Fark", w: 1.1 }],
+    rows: numRows,
+    note: "Sıra eşleşme başına ortalamaya göre: takımların yıl içinde oynadığı eşleşme sayısı farklı · fark: eşleşme başına",
+  });
+
   const mvps = r.league.filter((p) => p.mvp).sort((a, b) => b.mvp!.value - a.mvp!.value);
   if (me?.mvp && mvps.length > 1) {
     const mine = me.mvp.value;
@@ -681,6 +704,27 @@ export async function wrappedPoster(r: WrappedReport) {
       note: "Her takımın aktif kadrosunda en çok değer üreten oyuncu · fark: senin MVP'nin o MVP'den önde (+) ya da geride (−) olduğu değer",
     });
   }
+
+  // ---- the trade of the year: this team's, or the league's
+  const myT = r.my_trade != null ? r.trades[r.my_trade] : null, lgT = r.league_trade != null ? r.trades[r.league_trade] : null;
+  const tradeSection = (t: WTrade, heading: string, mine: boolean) => {
+    const sides = mine ? [...t.sides].sort((a, b) => (a.person === r.me.key ? -1 : b.person === r.me.key ? 1 : 0)) : [...t.sides].sort((a, b) => b.value - a.value);
+    const spread = Math.max(...t.sides.map((x) => x.value)) - Math.min(...t.sides.map((x) => x.value));
+    sections.push({
+      heading,
+      columns: [{ label: "Alan takım", w: 3, align: "l" }, { label: "Oyuncu", w: 3, align: "l" }, { label: "Maç", w: 0.8 }, { label: "Değer", w: 1 }, { label: "Taraf toplamı", w: 1.4 }],
+      rows: sides.flatMap((x) => x.players.map((q, i): Cell[] => [
+        i ? "" : { team: logo(x.person), text: name(x.person), bold: x.person === r.me.key },
+        { text: q.name, bold: true }, String(q.games), { text: wt.signedNum(q.value), color: tone(q.value) },
+        i ? "" : { text: wt.signedNum(x.value), bold: true, color: tone(x.value) },
+      ])),
+      rowBg: sides.flatMap((x) => x.players.map(() => (x.person === r.me.key ? "#f1e8ff" : undefined))),
+      note: `${wt.dayOf(t.date, r.year)} · taraflar arasındaki fark ${num(spread, 1)} değer`
+        + " · değer: oyuncunun takastan sonra yeni takımının aktif kadrosunda, takımdan ayrılana kadar ürettiği değer",
+    });
+  };
+  if (myT) tradeSection(myT, "Yılın takası", true);
+  if (lgT && lgT !== myT) tradeSection(lgT, "Ligin yılın takası", false);
 
   sections.push({
     heading: "Eşleşmeler",

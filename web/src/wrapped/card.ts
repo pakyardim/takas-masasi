@@ -149,7 +149,7 @@ export async function drawWrappedCard(r: WrappedReport): Promise<HTMLCanvasEleme
   ctx.font = `600 22px ${FONT}`;
   ctx.globalAlpha = 0.7;
   text(ctx, `${r.year} Paketlenmiş · ${r.matches.length} eşleşme, ${r.seasons.length > 1 ? "iki sezon" : "bir sezon"}`, M, H - 52, "#fff");
-  text(ctx, "Yahoo verisinden, tarayıcıda hesaplandı", W - M, H - 52, "#fff", "right");
+  text(ctx, "Takas Masası", W - M, H - 52, "#fff", "right");
   ctx.globalAlpha = 1;
   return canvas;
 }

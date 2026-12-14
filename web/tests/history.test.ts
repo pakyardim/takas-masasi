@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LocalApi } from "../src/engine/api";
-import { LeagueData, type RawStore } from "../src/engine/data";
+import { applyManagerFixes, cleanManager, LeagueData, type RawStore } from "../src/engine/data";
 import { allTime, seasonSummary } from "../src/engine/history";
 import { injuries } from "../src/engine/injuries";
 import { power, standings, versus } from "../src/engine/rankings";
@@ -135,5 +135,18 @@ describe("running season with playoff weeks named in the settings", () => {
     expect(all.weeks_total).toEqual([1, 2]);
     expect(regular.weeks_total).toEqual([1]);
     expect(regular.weeks_done).toEqual([1]);
+  });
+});
+
+describe("managers Yahoo hid", () => {
+  it("reads a hidden manager as no name, so hidden teams are not one manager", () => {
+    expect(cleanManager("--hidden--")).toBe("");
+    expect(cleanManager("--hidden-- (you)")).toBe("");
+    expect(cleanManager("Ali (you)")).toBe("Ali");
+  });
+  it("names them by hand, per league and team, leaving the rest", () => {
+    const teams = [{ id: "1", name: "A", manager: "--hidden--" }, { id: "2", name: "B", manager: "Ali" }];
+    expect(applyManagerFixes("9", teams, { 9: { 1: "Veli" } }).map((t) => t.manager)).toEqual(["Veli", "Ali"]);
+    expect(applyManagerFixes("8", teams, { 9: { 1: "Veli" } })).toBe(teams);
   });
 });

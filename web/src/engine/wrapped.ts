@@ -12,7 +12,7 @@
 // yardstick of the Draft and Transfers pages: z-score above replacement, each season its own.
 
 import type { Res, Score, StatLine } from "../types";
-import { cmpKey, tsKey, Valuer } from "./analysis";
+import { cmpKey, movesReport, tsKey, Valuer } from "./analysis";
 import { addLines, headToHead, INACTIVE_SLOTS, teamWeekTotals } from "./core";
 import { cleanManager, seasonLabel, type LeagueData, type RawTx } from "./data";
 import { playoffs } from "./playoffs";
@@ -89,12 +89,21 @@ export interface WrappedReport {
   rivals: WRival[]; nemesis: WRival | null; favorite: WRival | null;
   /** rank: place among this season's managers by players added in the year (1: the most);
    *  top: the arrivals that gave the most, best first */
-  moves: { adds: number; drops: number; trades: number; rank: number | null; of: number; best: WArrival | null; top: WArrival[] };
+  moves: {
+    adds: number; drops: number; trades: number; rank: number | null; of: number; best: WArrival | null; top: WArrival[];
+    /** the date with the most adds and drops (the earliest on a tie) */
+    busiest: { date: string; adds: number; drops: number } | null;
+    /** the weekday with the most adds and drops: 0 = Monday … 6 = Sunday */
+    weekday: { day: number; moves: number; of: number; all: number[] } | null;
+  };
   finishes: WFinish[];
   /** matchup luck over the year's regular-season weeks; sweeps: weeks that beat every team */
   luck: { value: number; weeks: number; sweeps: number } | null;
   persons: Record<string, WPerson>;
   /** every team of the year, this one included, cut short to compare with */
+  /** every trade of the year in the league, oldest first; this team's trade of the year and the
+   *  league's (the widest gap between the sides), as indexes into it */
+  trades: WTrade[]; my_trade: number | null; league_trade: number | null;
   league: WPeer[];
   /** the seasons the year touches (a team that played fewer joined or left in between) */
   league_seasons: string[];
@@ -104,6 +113,8 @@ export interface WrappedReport {
     mvp: WRank | null; most_used: WRank | null; best_game: WRank | null; best_arrival: WRank | null;
     /** by the five best players' value added up, and by the points scored on the bench */
     top5: WRank | null; bench_pts: WRank | null;
+    /** the team's counting categories, by the average per matchup (teams played different numbers of them) */
+    totals: Record<string, WRank | null>;
   };
 }
 
@@ -121,15 +132,21 @@ export interface WPeer {
   /** its five best players' value, added up */
   top5: number;
   bench_pts: number;
+  /** the team's numbers over its matchups of the year */
+  totals: StatLine;
 }
 /** Where a team stands among the year's teams on one number, bigger first (ties share a place).
  *  ahead / behind / tied: other teams it beats / trails / equals; other: the best of the other
  *  teams; gap: its number minus that team's (above 0: it leads them all). */
+/** A trade of the year: each side is a team and the players it got, with what they produced for
+ *  it from the trade until they left (active games only, the moves page's numbers). */
+export interface WTradePlayer { player: string; name: string; games: number; value: number }
+export interface WTrade { date: string; season: string; sides: { person: string; value: number; players: WTradePlayer[] }[] }
 export interface WRank { rank: number; of: number; ahead: number; behind: number; tied: number; other: string; gap: number }
 
 /** what one team's players did in the year */
 interface Squad {
-  players: Record<string, WPlayer>; seasons: string[]; matches: number;
+  players: Record<string, WPlayer>; seasons: string[]; matches: number; totals: StatLine;
   active: { games: number; minutes: number; pts: number };
   bench: { games: number; pts: number; best: WGame | null };
   best: WGame | null; arrivals: WArrival[];
@@ -141,6 +158,8 @@ const IDX = { W: 0, L: 1, T: 2 } as const;
 const DAY = 86400000;
 const shift = (iso: string, days: number) => new Date(Date.parse(iso + "T00:00:00Z") + days * DAY).toISOString().slice(0, 10);
 const played = (l: StatLine | null | undefined): l is StatLine => !!l && Object.keys(l).length > 0;
+/** the counting numbers the big-numbers story compares */
+export const COUNTING = ["PTS", "REB", "AST", "3PTM", "ST", "BLK"];
 const norm = (s: string | undefined) => cleanManager(s).toLocaleLowerCase("tr");
 const flipScore = (s: Score): Score => ({ W: s.L, L: s.W, T: s.T });
 const pct = (r: Rec) => { const n = r[0] + r[1] + r[2]; return n ? (r[0] + 0.5 * r[2]) / n : 0; };
@@ -209,16 +228,30 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
   }
   const me = `p:${team}`;
 
-  // adds in the year by everyone, for the league rank
+  // adds in the year by everyone, for the league rank; this team's adds and drops by day
   const addsBy: Record<string, number> = {};
+  const myDays: Record<string, { adds: number; drops: number }> = {};
   for (const d of parts) {
     const map = personOf.get(d)!;
     for (const tx of Object.values(d.store.transactions ?? {})) {
       if (!inYear(tx.date)) continue;
       const who = map[tx.team];
       if (who) addsBy[who] = (addsBy[who] ?? 0) + tx.moves.filter((m) => m.action === "add").length;
+      if (who !== me) continue;
+      const day = (myDays[tx.date] ??= { adds: 0, drops: 0 });
+      for (const m of tx.moves) if (m.action === "add") day.adds += 1; else if (m.action === "drop") day.drops += 1;
     }
   }
+  let busiest: WrappedReport["moves"]["busiest"] = null;
+  const byWeekday = [0, 0, 0, 0, 0, 0, 0];
+  for (const [date, x] of Object.entries(myDays).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const n = x.adds + x.drops;
+    if (!n) continue;
+    if (!busiest || n > busiest.adds + busiest.drops) busiest = { date, ...x };
+    byWeekday[(new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7] += n;
+  }
+  const allMoves = byWeekday.reduce((a, b) => a + b, 0), topDay = byWeekday.indexOf(Math.max(...byWeekday));
+  const weekday = allMoves ? { day: topDay, moves: byWeekday[topDay], of: allMoves, all: byWeekday } : null;
 
   const matches: WMatch[] = [];
   const finishes: WFinish[] = [];
@@ -228,7 +261,7 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
   // every team's players, for the comparisons; this team's are the report's
   const squads: Record<string, Squad> = {};
   const squadOf = (who: string): Squad => (squads[who] ??= {
-    players: {}, seasons: [], matches: 0, active: { games: 0, minutes: 0, pts: 0 }, bench: { games: 0, pts: 0, best: null }, best: null, arrivals: [],
+    players: {}, seasons: [], matches: 0, totals: {}, active: { games: 0, minutes: 0, pts: 0 }, bench: { games: 0, pts: 0, best: null }, best: null, arrivals: [],
   });
 
   for (const d of parts) {
@@ -242,6 +275,14 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
     try { po = playoffs(d, today); } catch { po = null; }
     // playoff games (and the games of the teams that missed them) that ended in the year
     const poGames = (po?.available ? po.games : []).filter((g) => g.done && g.score && g.categories && inYear(lastOf(g.weeks)));
+    const weekCache = new Map<number, Record<string, StatLine>>();
+    const weekTotalsOf = (w: number) => { if (!weekCache.has(w)) weekCache.set(w, ctx.weekTotals(w)); return weekCache.get(w)!; };
+    /** a playoff game's totals for one side: Yahoo's own when it has them, else added up from the days */
+    const totalsOf = (g: (typeof poGames)[number], t: string) => {
+      const off = g.weeks.map((w) => d.official(w)[t]);
+      return off.every((x) => typeof x?.PTS === "number") ? addLines(off)
+        : addLines(g.weeks.map((w) => teamWeekTotals(d.week(w, [t]), t, [], {})[0]));
+    };
     const txsOf: Record<string, RawTx[]> = {};
     for (const tx of Object.values(d.store.transactions ?? {})) (txsOf[tx.team] ??= []).push(tx);
 
@@ -306,6 +347,8 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
       if (!plays && !isMe) continue;
       const sq = squadOf(who);
       if (plays) { sq.seasons.push(season); sq.matches += regular.length + games.length; }
+      const gameTotals = new Map(games.map((g) => [g, totalsOf(g, t)]));
+      sq.totals = addLines([sq.totals, ...regular.map((w) => weekTotalsOf(w)[t] ?? {}), ...gameTotals.values()]);
       const withDays = games.filter((g) => g.weeks.flatMap(datesOf).some((x) => x in d.store.days));
       const moves = arrive(t, playDays(t, [...regular, ...withDays.flatMap((g) => g.weeks)], sq), sq);
       if (!isMe) continue;
@@ -318,7 +361,7 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
         const dates = datesOf(w);
         const pair = d.matchups(w).find((p) => p.includes(t))!;
         const opp = pair[0] === t ? pair[1] : pair[0];
-        const totals = ctx.weekTotals(w);
+        const totals = weekTotalsOf(w);
         const h = headToHead(totals[t] ?? {}, totals[opp] ?? {}, lg);
         own.push({
           season, weeks: [w], round: `${w}. hafta`, kind: "regular", start: dates[0], end: dates[dates.length - 1], opp: map[opp],
@@ -329,9 +372,7 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
       for (const g of games) {
         const dates = g.weeks.flatMap(datesOf).sort();
         const flip = g.b === t, sc = flip ? flipScore(g.score!) : g.score!;
-        const off = g.weeks.map((w) => d.official(w)[t]);
-        const totals = off.every((x) => typeof x?.PTS === "number") ? addLines(off)
-          : addLines(g.weeks.map((w) => teamWeekTotals(d.week(w, [t]), t, [], {})[0]));
+        const totals = gameTotals.get(g)!;
         own.push({
           season, weeks: g.weeks, round: g.label, kind: g.kind, start: dates[0], end: dates[dates.length - 1], opp: map[flip ? g.a : g.b],
           score: sc, result: resultOf(sc), totals,
@@ -453,7 +494,7 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
       person: who, seasons: q.seasons, matches: q.matches,
       mvp: on[0] ? cut(on[0]) : null, most_used: mu ? cut(mu) : null,
       best_game: named(q.best), best_arrival: named(arrival),
-      top5: on.slice(0, 5).reduce((a, p) => a + p.value, 0), bench_pts: q.bench.pts,
+      top5: on.slice(0, 5).reduce((a, p) => a + p.value, 0), bench_pts: q.bench.pts, totals: q.totals,
     };
   });
   const rankBy = (pick: (p: WPeer) => number | null | undefined): WRank | null => {
@@ -468,7 +509,31 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
     mvp: rankBy((p) => p.mvp?.value), most_used: rankBy((p) => p.most_used?.games),
     best_game: rankBy((p) => p.best_game?.value), best_arrival: rankBy((p) => p.best_arrival?.value),
     top5: rankBy((p) => (p.mvp ? p.top5 : null)), bench_pts: rankBy((p) => (p.mvp ? p.bench_pts : null)),
+    totals: Object.fromEntries(COUNTING.map((k) => [k, rankBy((p) => (typeof p.totals[k] === "number" && p.matches ? p.totals[k] / p.matches : null))])),
   };
+
+  // ---- the year's trades, the whole league's
+  const yearTrades: WTrade[] = [];
+  for (const d of parts) {
+    const mr = movesReport(d), map = personOf.get(d)!;
+    if (!mr.available) continue;
+    for (const tr of mr.trades) {
+      if (!inYear(tr.date)) continue;
+      const sides = tr.sides.flatMap((x) => (map[x.team] ? [{
+        person: map[x.team], value: x.value,
+        players: x.players.map((q) => ({ player: q.player.key, name: q.player.name, games: q.active_games, value: q.value })),
+      }] : []));
+      if (sides.length) yearTrades.push({ date: tr.date, season: label(d), sides });
+    }
+  }
+  yearTrades.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const sideOf = (t: WTrade, k: string) => t.sides.find((x) => x.person === k);
+  const spread = (t: WTrade) => (t.sides.length < 2 ? 0 : Math.max(...t.sides.map((x) => x.value)) - Math.min(...t.sides.map((x) => x.value)));
+  // this team's trade of the year: the widest gap between the sides, as for the league (the newest on a tie)
+  const myTrades = yearTrades.map((t, i) => ({ t, i })).filter(({ t }) => sideOf(t, me));
+  const myTrade = first(myTrades, (a, b) => spread(b.t) - spread(a.t) || b.i - a.i)?.i ?? null;
+  // the league's: the widest gap between what the two sides got
+  const leagueTrade = first(yearTrades.map((t, i) => ({ t, i })).filter(({ t }) => t.sides.length > 1), (a, b) => spread(b.t) - spread(a.t) || a.i - b.i)?.i ?? null;
 
   const current = Object.values(persons).filter((p) => p.key.startsWith("p:"));
   const mineAdds = addsBy[me] ?? 0;
@@ -491,11 +556,12 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
     moves: {
       adds: arrivals.filter((a) => a.kind === "add").length, drops, trades,
       rank: mineAdds ? 1 + current.filter((p) => (addsBy[p.key] ?? 0) > mineAdds).length : null, of: current.length,
-      best: topArrivals[0] ?? null, top: topArrivals.slice(0, 5),
+      best: topArrivals[0] ?? null, top: topArrivals.slice(0, 5), busiest, weekday,
     },
     finishes,
     luck: luckWeeks ? { value: luckSum, weeks: luckWeeks, sweeps } : null,
     persons,
+    trades: yearTrades, my_trade: myTrade, league_trade: leagueTrade,
     league, league_seasons: parts.map(label).filter((x) => league.some((p) => p.seasons.includes(x))), ranks,
   };
 }

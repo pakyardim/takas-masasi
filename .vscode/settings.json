@@ -1,0 +1,6 @@
+{
+  // The code here is formatted by hand with long lines; Prettier's 80 columns would rewrap it on every save.
+  "editor.formatOnSave": false,
+  "editor.formatOnPaste": false,
+  "editor.rulers": [160]
+}

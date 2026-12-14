@@ -193,7 +193,38 @@ describe("the year's players", () => {
 describe("moves and season finishes", () => {
   it("counts the year's moves and credits a player's games to his latest arrival", () => {
     expect(r.moves).toMatchObject({ adds: 2, drops: 1, trades: 1, rank: 2, of: 4 });
+    // 6 Jan (a Tuesday): one add, one drop; 18 Oct (a Sunday): one add; trades are not adds or drops
+    expect(r.moves.busiest).toEqual({ date: "2026-01-06", adds: 1, drops: 1 });
+    expect(r.moves.weekday).toEqual({ day: 1, moves: 2, of: 3, all: [0, 2, 0, 0, 0, 0, 1] });
     expect(r.moves.best).toMatchObject({ player: "x2", date: "2026-10-18", kind: "add", season: "2026-27", games: 2, pts: 40 });
+  });
+  it("lists the year's trades with both sides and what each side's players did for it", () => {
+    // 28 Oct: Ali got x6 (no games after), Can got o3 (2 games); one trade, so it is both the team's and the league's
+    expect(r.trades).toHaveLength(1);
+    expect(r.trades[0]).toMatchObject({ date: "2026-10-28", season: "2026-27" });
+    expect(r.trades[0].sides.map((x) => [x.person, x.players.map((q) => [q.player, q.games])])).toEqual([["p:1", [["x6", 0]]], ["p:3", [["o3", 2]]]]);
+    expect(r.trades[0].sides[1].value).toBeCloseTo(r.trades[0].sides[1].players[0].value);
+    expect([r.my_trade, r.league_trade]).toEqual([0, 0]);
+    // a team that made no trade has none of its own, but sees the league's
+    const eren = wrapped(seasons(), "4", 2026, TODAY);
+    expect([eren.my_trade, eren.league_trade]).toEqual([null, 0]);
+  });
+  it("adds up every team's numbers over its matchups and ranks them by the average per matchup", () => {
+    const me = r.league.find((p) => p.person === "p:1")!;
+    expect(me.totals.PTS).toBe(r.totals.PTS);
+    const avg = r.league.map((p) => (p.totals.PTS ?? 0) / p.matches);
+    const mine = (r.totals.PTS ?? 0) / r.matches.length;
+    expect(r.ranks.totals.PTS).toMatchObject({ of: r.league.length, rank: 1 + avg.filter((x) => x > mine + 1e-9).length });
+    expect(Object.keys(r.ranks.totals)).toEqual(["PTS", "REB", "AST", "3PTM", "ST", "BLK"]);
+  });
+  it("picks the team's trade with the widest gap between the sides, not the newest", () => {
+    // a later trade with Eren where nobody has played yet: a gap of 0
+    const now = structuredClone(NEW);
+    now.transactions!["late1"] = { key: "late1", ts: "Dec 1, 9:00 am", date: "2026-12-01", team: "1", moves: [{ player: "e2", action: "trade", source: "" }] };
+    now.transactions!["late4"] = { key: "late4", ts: "Dec 1, 9:00 am", date: "2026-12-01", team: "4", moves: [{ player: "x1", action: "trade", source: "" }] };
+    const y = wrapped([new LeagueData(OLD, "./data", { archived: true }), new LeagueData(now)], "1", 2026, TODAY);
+    expect(y.trades.map((t) => t.date)).toEqual(["2026-10-28", "2026-12-01"]);
+    expect([y.my_trade, y.league_trade]).toEqual([0, 0]);
   });
   it("tells where each season ended, or stood when the year did", () => {
     expect(r.finishes).toEqual([
@@ -281,3 +312,4 @@ describe("the words", () => {
     expect([catValue("FG%", 0.4651), catValue("PTS", 1234), catValue("TO", null)]).toEqual(["%46,5", "1.234", "–"]);
   });
 });
+
