@@ -10,6 +10,7 @@ import {
 } from "./core";
 import type { LeagueData } from "./data";
 import { luck, positionHistory, power, standings, todayET, versus } from "./rankings";
+import { fixture } from "./fixture";
 import { injuries } from "./injuries";
 import { playoffs } from "./playoffs";
 import { leaders, type LeaderPeriod, type LeaderScope } from "./leaders";
@@ -205,6 +206,7 @@ export class LocalApi {
   standings(): Standings { return this.memo("standings", () => standings(this.data)); }
   versus() { return this.memo("versus", () => versus(this.data)); }
   luck() { return this.memo("luck", () => luck(this.data)); }
+  fixture() { return this.memo("fixture", () => fixture(this.data)); }
   injuries() { return this.memo("injuries", () => injuries(this.data)); }
   playoffs() { return this.memo("playoffs", () => playoffs(this.data)); }
   leaders(period: LeaderPeriod = "season", scope: LeaderScope = "all") {
@@ -243,6 +245,7 @@ export class LocalApi {
     if (p === "/api/standings") return this.standings();
     if (p === "/api/versus") return this.versus();
     if (p === "/api/luck") return this.luck();
+    if (p === "/api/fixture") return this.fixture();
     if (p === "/api/injuries") return this.injuries();
     if (p === "/api/playoffs") return this.playoffs();
     if (p === "/api/leaders") return this.leaders((q.get("period") ?? "season") as LeaderPeriod, (q.get("scope") ?? "all") as LeaderScope);

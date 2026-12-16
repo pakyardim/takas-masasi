@@ -9,6 +9,7 @@ import type {
 import { playerFacts, playerSub, PROFILE_NOTE, teamFacts, teamSub, type Fact, type FactSection } from "./profileFacts";
 import { recPct, type AllTime, type PlayoffHistory, type PlayoffWho } from "./engine/history";
 import type { WFinish, WPeer, WRank, WTrade, WrappedReport } from "./engine/wrapped";
+import { type FixtureReport, type FixtureRow, type RankMode } from "./engine/fixture";
 import * as wt from "./wrapped/text";
 
 /** Draws a poster after loading the pictures of the players in it (cells with `photo`, a "ph:" header). */
@@ -287,6 +288,69 @@ export async function playerPoster(p: PlayerProfile) {
 
 export async function teamPoster(t: TeamProfile) {
   return draw(profileSpec(t.name, teamSub(t), teamFacts(t), t.team), await allLogos());
+}
+
+// ---------------------------------------------------------------- fixture luck
+export const RANK_MODE: Record<RankMode, { label: string; text: string }> = {
+  now: { label: "Güncel sıra", text: "rakibin puan durumundaki son sırası" },
+  then: { label: "O hafta sonundaki sıra", text: "rakibin o hafta bittiğinde puan durumundaki sırası" },
+  form: { label: "O haftaki performans sırası", text: "rakibin yalnızca o haftaki istatistikleriyle lig içindeki sırası" },
+};
+/** a share of the schedules; a small one that did happen is not shown as 0 */
+export const share = (x: number) => (x > 0 && x < 0.005 ? "<%1" : x < 1 && x > 0.995 ? ">%99" : pct(x));
+/** stronger opponent (better place) = darker */
+export const rankShade = (rank: number, n: number) => `rgba(96, 1, 210, ${(0.04 + (0.34 * (n - rank)) / Math.max(1, n - 1)).toFixed(3)})`;
+/** hardest opponents first */
+export const byHardest = (r: FixtureReport, mode: RankMode) => [...r.teams].sort((a, b) => b.opp[mode].harder - a.opp[mode].harder);
+/** +1,5 / -1,5: signed, with the decimal comma the averages use */
+export const signedTr = (x: number, d = 1) => (Number(x.toFixed(d)) > 0 ? "+" : "") + num(Number(x.toFixed(d)) || 0, d);
+export const fixtureRuns = (r: FixtureReport) => (r.exact ? `olası ${num(r.runs)} fikstürün hepsi` : `rastgele ${num(r.runs)} fikstür`);
+
+export async function fixturePoster(r: FixtureReport, me: FixtureRow, mode: RankMode) {
+  const bad = r.teams[0], good = r.teams[r.teams.length - 1], hard = byHardest(r, mode), top = hard[0];
+  const lucky = (t: FixtureRow) => `${signedTr(t.luck)} kategori · gerçek ${t.rank}., ortalama ${num(t.avg_rank, 1)}.`;
+  const order = [...r.teams].sort((a, b) => a.rank - b.rank);
+  const places = Array.from({ length: r.n }, (_, i) => i + 1);
+  return draw({
+    title: "Fikstür Şansı", width: 1480,
+    subtitle: `${r.weeks.length} tamamlanmış hafta · aynı istatistikler, ${fixtureRuns(r)}`,
+    tiles: [
+      { k: "En şanssız fikstür", v: bad.name, s: lucky(bad), tone: "bad" },
+      { k: "En şanslı fikstür", v: good.name, s: lucky(good), tone: "good" },
+      { k: "En zor rakipler", v: top.name, s: `rakip sırası ortalama ${num(top.opp[mode].avg, 1)}`, tone: "plain" },
+    ],
+    sections: [{
+      heading: "Fikstür başka türlü olsaydı",
+      columns: [{ label: "Takım", w: 3, align: "l" }, { label: "Gerçek sıra", w: 1.2, align: "c" }, { label: "Rekor", w: 1.5 }, { label: "Fikstür farkı", w: 1.4 },
+        { label: "Ortalama sıra", w: 1.4 }, { label: "Olağan aralık", w: 1.5 }, { label: "Daha iyi", w: 1.1 }, { label: "Aynı", w: 1 }, { label: "Daha kötü", w: 1.1 }],
+      rows: r.teams.map((t) => [team(t.team), { pill: true, text: String(t.rank) }, rec(t.record), { text: signedTr(t.luck), bold: true, color: tone(t.luck, 0.05) }, num(t.avg_rank, 1),
+        { text: `${t.usual[0]}. – ${t.usual[1]}.`, sub: `uçlar ${t.best_rank}. – ${t.worst_rank}.` }, share(t.better), share(t.same), share(t.worse)]),
+      note: "Fikstür farkı: gerçekte alınan kategori eksi bütün fikstürlerin ortalaması (beraberlik yarım) · olağan aralık: fikstürlerin %90'ı · daha iyi / aynı / daha kötü: gerçek sıraya göre fikstürlerin oranı",
+    }, {
+      heading: `${me.name}: fikstürlerin yüzde kaçında kaçıncı olurdu?`,
+      columns: places.map((p) => ({ label: `${p}.${p === me.rank ? " (gerçek)" : ""}`, w: 1, align: "c" as const })),
+      rows: [me.dist.map((d, i): Cell => ({ text: share(d), bold: true, bg: i + 1 === me.rank ? TONE.flip : undefined, color: d ? undefined : TONE.muted }))],
+    }, {
+      heading: "Kaçıncıyla oynadı?",
+      columns: [{ label: "Takım", w: 4, align: "l" }, ...r.weeks.map((w) => ({ label: String(w), w: 0.85, align: "c" as const })), { label: "Ort.", w: 1.1 }, { label: "Zorluk", w: 1.3 }],
+      rows: hard.map((t) => [team(t.team),
+        ...r.weeks.map((w): Cell => {
+          const g = t.games.find((x) => x.week === w);
+          return g ? { text: String(g.rank[mode]), bold: true, bg: rankShade(g.rank[mode], r.n) } : { text: "–", color: TONE.muted };
+        }),
+        num(t.opp[mode].avg, 1), { text: signedTr(t.opp[mode].harder), bold: true, color: tone(-t.opp[mode].harder, 0.05) }]),
+      note: `Sütunlar hafta, sayı ${RANK_MODE[mode].text} (koyu: güçlü) · zorluk: herkesle eşit sayıda oynansa çıkacak ortalama eksi gerçek; + daha zor rakipler`,
+    }, {
+      heading: "Fikstürleri değiştirselerdi",
+      columns: [{ label: "Takım", w: 3.2, align: "l" }, ...order.map((t) => ({ label: short(t.name), w: 1.1, align: "c" as const }))],
+      rows: order.map((a) => [team(a.team), ...order.map((b): Cell => {
+        const c = r.swap[a.team][b.team], d = a.rank - c.rank;
+        return { text: `${c.rank}.`, sub: rec(c.record), bold: true, bg: a === b ? TONE.flip : d ? recShade(d > 0 ? 0.8 : 0.2) : undefined };
+      })]),
+      note: "Satırdaki takım sütundakiyle fikstürünü değiştirseydi kaçıncı olurdu ve rekoru · yeşil: gerçek sırasından iyi, kırmızı: kötü, sarı: gerçek",
+    }],
+    footer: "Yalnızca biten haftalar; takımların haftalık istatistikleri değişmez, yalnızca rakipler değişir",
+  }, await allLogos());
 }
 
 // ---------------------------------------------------------------- everyone against everyone, all seasons

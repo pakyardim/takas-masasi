@@ -165,7 +165,7 @@ export function power(data: LeagueData, today?: string): Power {
 }
 
 /** team -> rank (1 = best). Equal values share the better rank. */
-function rankOf(values: Record<string, number>): Record<string, number> {
+export function rankOf(values: Record<string, number>): Record<string, number> {
   const order = Object.keys(values).sort((a, b) => values[b] - values[a]);
   const out: Record<string, number> = {};
   let prev: number | null = null, prevRank = 0;

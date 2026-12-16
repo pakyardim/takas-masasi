@@ -10,6 +10,7 @@ import { Trade } from "./tabs/Trade";
 import { Injuries } from "./tabs/Injuries";
 import { Playoffs } from "./tabs/Playoffs";
 import { Leaders } from "./tabs/Leaders";
+import { Fixture } from "./tabs/Fixture";
 import { WhatIf } from "./tabs/WhatIf";
 import { WRAPPED, WRAPPED_YEAR } from "./flags";
 
@@ -28,6 +29,7 @@ const TABS: { id: string; label: string; view: ComponentType; special?: boolean 
   ...(WRAPPED ? [{ id: "wrapped", label: `${WRAPPED_YEAR} Paketlenmiş`, view: WrappedTab, special: true }] : []),
   { id: "trade", label: "Takas Analizi", view: Trade },
   { id: "whatif", label: "Ya Olsaydı?", view: WhatIf },
+  { id: "fixture", label: "Fikstür Şansı", view: Fixture },
   { id: "power", label: "Güç Sıralaması", view: Power },
   { id: "standings", label: "Puan Durumu", view: Standings },
   { id: "playoffs", label: "Playoff", view: Playoffs },
