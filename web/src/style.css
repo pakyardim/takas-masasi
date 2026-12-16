@@ -46,7 +46,7 @@ nav { max-width: 1240px; margin: 0 auto; padding: 0 20px 6px; display: flex; ali
 .tab.tab-special { margin-right: 6px; padding: 5px 14px; border-radius: 9999px; color: #fff; font-weight: 800; background: linear-gradient(90deg, var(--brand), #a100ff); }
 .tab.tab-special:hover { color: #fff; filter: brightness(1.12); }
 .tab.tab-special.active { color: #fff; box-shadow: inset 0 0 0 2px #c6ff3d; }
-#league-name { max-width: 1240px; margin: 0 auto; padding: 2px 20px 10px; color: var(--muted); font-size: 13px; font-weight: 600; }
+#league-name { max-width: 1240px; margin: 0 auto; padding: 14px 20px 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
 
 /* pages that do not fit: "Daha fazla" menu; phones: one button and a sheet (Nav.tsx) */
 .nav-measure { position: absolute; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; display: flex; gap: 4px; white-space: nowrap; }
@@ -69,7 +69,7 @@ nav { max-width: 1240px; margin: 0 auto; padding: 0 20px 6px; display: flex; ali
   .brand-name { font-size: 20px; }
   nav { padding: 0 14px 0 8px; margin: 0; justify-content: flex-end; min-width: 0; position: static; }
   nav .nav-label { display: none; }
-  #league-name { padding: 8px 14px 0; font-size: 12px; gap: 6px 10px; }
+  #league-name { padding: 12px 14px 0; font-size: 12px; gap: 8px 10px; }
   #league-name > span { flex-basis: 100%; }
   #league-name .me-pick { flex: 1 1 140px; min-width: 0; }
   #league-name .me-pick select { flex: 1; min-width: 0; width: 100%; }
@@ -105,6 +105,11 @@ label.check input, .prow input { min-width: 0; width: auto; accent-color: var(--
 select, input {
   font: inherit; color: var(--text); background: var(--card); border: 1px solid #c7cdd2;
   border-radius: 8px; padding: 7px 10px; min-width: 180px;
+}
+/* our own arrow, away from the border (the browser's sits right against it) */
+select {
+  -webkit-appearance: none; appearance: none; padding-right: 34px; cursor: pointer;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%235b636a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 12px 8px;
 }
 select:focus, input:focus { outline: 2px solid var(--brand); outline-offset: -1px; border-color: var(--brand); }
 button.primary {
@@ -254,7 +259,7 @@ a.ghost.btn:hover { background: var(--sel); }
 .title-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 #league-name { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .me-pick { flex-direction: row; align-items: center; gap: 8px; font-size: 12px; }
-.me-pick select { min-width: 0; padding: 4px 8px; font-size: 13px; font-weight: 600; }
+.me-pick select { min-width: 0; padding: 4px 30px 4px 8px; background-position: right 10px center; font-size: 13px; font-weight: 600; }
 
 /* ---------- draft: one section per round ---------- */
 .round { margin-top: 18px; }

@@ -13,6 +13,15 @@ export const C = {
 export const FONT = `"Helvetica Neue", Helvetica, Arial, sans-serif`;
 const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const dm = (iso: string) => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`;
+/** "20–25 Eki"; across months "28 Eki–3 Kas" */
+const dmRange = (a: string, b: string) => (a.slice(5, 7) === b.slice(5, 7) ? `${+a.slice(8, 10)}–${dm(b)}` : `${dm(a)}–${dm(b)}`);
+/** "26.10–1.11": the shortest form, for narrow columns */
+const dmNum = (a: string, b: string) => `${+a.slice(8, 10)}.${+a.slice(5, 7)}–${+b.slice(8, 10)}.${+b.slice(5, 7)}`;
+/** does the text fit in width at some size between size and min */
+function fits(ctx: Ctx, text: string, width: number, size: number, weight: number, min: number): boolean {
+  ctx.font = `${weight} ${min}px ${FONT}`;
+  return ctx.measureText(text).width <= width && size >= min;
+}
 
 export function fit(ctx: Ctx, text: string, maxWidth: number, size: number, weight = 800, min = 14): string {
   let s = size;
@@ -172,9 +181,14 @@ export function drawAllPlayPoster(data: AllPlay, teamName: string, logos: Logos 
   ctx.textAlign = "center";
   weeks.forEach((w, i) => {
     const cx = gx + NAME_W + i * cellW + cellW / 2;
-    ctx.fillStyle = C.text; ctx.font = `800 19px ${FONT}`; ctx.fillText(`${w.week}. hafta`, cx, gridY + 18);
-    ctx.fillStyle = w.complete ? C.muted : C.brand; ctx.font = `600 13px ${FONT}`;
-    ctx.fillText(w.complete ? `${dm(w.start)} – ${dm(w.end)}` : "devam ediyor", cx, gridY + 40);
+    // many weeks make narrow columns: shorter labels, then smaller type, never wider than the cell
+    const room = cellW - 10;
+    ctx.fillStyle = C.text;
+    const label = fits(ctx, `${w.week}. hafta`, room, 19, 800, 15) ? `${w.week}. hafta` : `${w.week}. hf`;
+    ctx.fillText(fit(ctx, label, room, 19, 800, 13), cx, gridY + 18);
+    ctx.fillStyle = w.complete ? C.muted : C.brand;
+    const dates = w.complete ? [`${dm(w.start)} – ${dm(w.end)}`, dmRange(w.start, w.end), dmNum(w.start, w.end)].find((t) => fits(ctx, t, room, 13, 600, 11)) ?? dmNum(w.start, w.end) : "sürüyor";
+    ctx.fillText(fit(ctx, dates, room, 13, 600, 10), cx, gridY + 40);
   });
   ctx.fillStyle = C.text; ctx.font = `800 19px ${FONT}`;
   ctx.fillText("Toplam", gx + NAME_W + nW * cellW + TOT_W / 2, gridY + 28);
