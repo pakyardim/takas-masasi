@@ -96,7 +96,7 @@ def main(dist: Path):
     league = meta.get("league", "")
     for p in meta["pages"]:
         if p["id"] == "home":
-            img = card("Takas Masası", "Takas analizi, puan durumu, playoff, draft ve transferler. Saf istatistik.", league, False)
+            img = card("Takas Masası", p.get("desc") or "Takas analizi, puan durumu, playoff, draft ve transferler. Saf istatistik.", league, False)
         else:
             img = card(p["label"], p.get("desc", ""), league, p["id"] == "wrapped")
         img.save(dist / "og" / f"{p['id']}.png", optimize=True)

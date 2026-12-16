@@ -1,4 +1,5 @@
 [
+  { "id": "home", "label": "Ana Sayfa", "desc": "Ligin şu anki durumu: haftanın eşleşmeleri, puan durumu, playoff ve bütün sayfaların özeti." },
   { "id": "trade", "label": "Takas Analizi", "desc": "İki takım arasındaki takasın kategori kategori etkisi: net değer ve lig sırası." },
   { "id": "whatif", "label": "Ya Olsaydı?", "desc": "Geçmiş bir haftayı yeniden oynat: başka bir rakibe karşı, farklı bir dizilişle ya da farklı oyuncularla." },
   { "id": "fixture", "label": "Fikstür Şansı", "desc": "Haftalık istatistikler aynı kalsa, yalnızca rakiplerin sırası değişseydi lig nasıl biterdi?" },

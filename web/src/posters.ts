@@ -1,6 +1,7 @@
 // What goes on each tab's poster. Each function turns a report into a PosterSpec and draws it.
 import { bracketColumns } from "./engine/playoffs";
-import { drawPoster, TONE, type Cell, type PBracketBox, type PBracketColumn, type PCell, type PosterSpec, type PSection } from "./poster";
+import { drawPoster, TONE, type Cell, type PBracketBox, type PBracketColumn, type PCell, type PosterSpec, type PSection, type PTile } from "./poster";
+import { gameScore, tableOrder, weekState, type HomeData } from "./homeData";
 import { loadLogos, loadLogoUrls, loadPhotos, type Logos } from "./share";
 import { catByKey, dayLong, fmt, num, pct, photoUrl, pname, rec, RES, scoreText, signed, store } from "./store";
 import type {
@@ -849,4 +850,66 @@ export async function wrappedPoster(r: WrappedReport) {
       ? `${wt.day(r.first)} ${r.first.slice(0, 4)} – ${wt.day(r.last)} ${r.last.slice(0, 4)} arasında oynanan eşleşmeler · hesap tarayıcıda, Yahoo verisinden`
       : "Hesap tarayıcıda, Yahoo verisinden",
   }, await loadLogoUrls(urls));
+}
+
+// ---------------------------------------------------------------- home page: the league at a glance
+export async function homePoster(h: HomeData) {
+  const lg = store.league, me = lg.my_team, old = store.season.archived;
+  const order = h.standings?.available ? tableOrder(h.standings) : [];
+  const pw = new Map(h.power?.available ? h.power.teams.map((t) => [t.team, t]) : []);
+  const pts = lg.scoring === "points";
+  const leader = order[0], top = h.power?.available ? h.power.teams[0] : undefined;
+  const po = h.playoffs?.available ? h.playoffs : null;
+  const tiles: PTile[] = [];
+  if (leader) tiles.push({ k: old ? "Normal sezon 1.si" : "Lider", v: store.teamName[leader.team], s: rec(pts ? leader.points.record : leader.h2h.record) });
+  if (top) tiles.push({ k: "Güç sıralaması 1.si", v: store.teamName[top.team], s: `güç ${top.power.toFixed(1)}` });
+  if (po?.status === "done" && po.champion) tiles.push({ k: "Şampiyon", v: store.teamName[po.champion], tone: "good" });
+  else if (po?.size) tiles.push({ k: "Playoff", v: `${po.size} takım`, s: `${po.regular.done}/${po.regular.weeks} hafta tamamlandı` });
+
+  const sections: PSection[] = [];
+  if (h.week?.games.length) {
+    sections.push({
+      heading: `${h.week.week}. hafta`,
+      note: weekState(h.week),
+      columns: [{ label: "Takım", w: 4, align: "l" }, { label: "Skor", w: 1.6, align: "c" }, { label: "Takım", w: 4, align: "l" }],
+      rows: h.week.games.map((g) => [
+        { ...(team(g.a) as PCell), bold: g.result === "W" }, { text: gameScore(g), bold: true }, { ...(team(g.b) as PCell), bold: g.result === "L" },
+      ]),
+      rowBg: h.week.games.map((g) => (g.a === me || g.b === me ? "#f1eaff" : undefined)),
+    });
+  }
+  if (order.length) {
+    sections.push({
+      heading: "Puan durumu",
+      columns: [
+        { label: "#", w: 0.6, align: "c" }, { label: "Takım", w: 4, align: "l" }, { label: pts ? "Rekor" : "Kategori", w: 1.6 },
+        { label: "Oran", w: 1 }, ...(pw.size ? [{ label: "Güç", w: 1 }] : []),
+      ],
+      rows: order.map((t, i) => [
+        { pill: true, text: String(i + 1) }, team(t.team), rec(pts ? t.points.record : t.h2h.record), pct(t.h2h.pct),
+        ...(pw.size ? [pw.get(t.team) ? `${pw.get(t.team)!.rank}.` : "–"] : []),
+      ]),
+      rowBg: order.map((t) => (t.team === me ? "#f1eaff" : undefined)),
+    });
+  }
+  // the pages' headline numbers
+  const hl: Cell[][] = [];
+  const cat = h.leaders?.available ? h.leaders.cats.find((c) => c.key === "PTS") ?? h.leaders.cats[0] : undefined;
+  if (cat?.rows[0]) hl.push(["Kategori Liderleri", `${cat.label} lideri`, { ...player(cat.rows[0].key, h.leaders!.info[cat.rows[0].key]?.name), sub: num(cat.rows[0].value, 1) }]);
+  const pick = h.moves?.available ? [...h.moves.pickups].sort((a, b) => b.value - a.value)[0] : undefined;
+  if (pick) hl.push(["Transferler", `En iyi ekleme · ${pick.team_name}`, { ...player(pick.player.key, pick.player.name), sub: signed(pick.value, 1) }]);
+  const steal = h.draft?.available ? [...h.draft.picks].filter((p) => p.known).sort((a, b) => b.surplus - a.surplus)[0] : undefined;
+  if (steal) hl.push(["Draft", `Kelepir · ${steal.overall}. seçim`, { ...player(steal.player.key, steal.player.name), sub: signed(steal.surplus, 1) }]);
+  const hurt = h.injuries?.available ? [...h.injuries.teams].sort((a, b) => b.lost - a.lost).find((t) => t.lost > 0) : undefined;
+  if (hurt) hl.push(["Sakatlıklar", "En çok değer kaybeden", { ...(team(hurt.team) as PCell), sub: signed(-hurt.lost, 1) }]);
+  const lucky = h.luck?.available ? h.luck.season[0] : undefined;
+  if (lucky) hl.push(["Ya Olsaydı?", "Sezonun en şanslısı", { ...(team(lucky.team) as PCell), sub: signed(lucky.luck, 1) }]);
+  if (hl.length) sections.push({ heading: "Sayfalardan", columns: [{ label: "Sayfa", w: 2.2, align: "l" }, { label: "", w: 2.6, align: "l" }, { label: "", w: 4, align: "l" }], rows: hl });
+
+  return draw({
+    title: lg.name, width: 1280,
+    subtitle: old ? `${store.season.label} sezonu · özet` : `Lig özeti · ${lg.current_week}. hafta`,
+    tiles, sections,
+    footer: "Kategori: kazanılan-kaybedilen-berabere kategori · Güç: Güç Sıralaması'ndaki yeri",
+  }, await allLogos());
 }

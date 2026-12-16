@@ -6,6 +6,7 @@ Uygulama **statik bir site**: lig verisini tek bir dosyadan (`data/league.json`)
 
 ## Sekmeler
 
+**Ana Sayfa** (`/`, sitenin açılış sayfası; üstteki takasmasası logosu da buraya döner): Ligin şu anki durumu. Üstte seçili takımın sırası, güç sıralaması ve bu haftaki skoru; altında haftanın bütün eşleşmeleri (hafta bittiyse Yahoo'nun resmi skorları, sürüyorsa anlık skor), puan durumu ve playoff tablosu (playoff başlamadıysa playoff hattı, bittiyse ilk üç). En altta her sayfa için bir kart: sayfanın ne yaptığı ve öne çıkan bir iki sayısı (son takas, en şanslı takım, fikstürden en çok kazanan, güç sıralamasının ilk üçü, kategori lideri, sakatlıktan en çok kaybeden, draftın kelepiri, en iyi ekleme). Karta tıklayınca o sayfa açılır. Görseli ("lig özeti") haftanın eşleşmelerini, puan durumunu ve sayfalardan öne çıkanları içerir. Eski sezonda sezon sonu özeti olur (haftanın eşleşmeleri ve güç sıralaması olmadan).
 
 1. **Takas Analizi:** İki takımdan oyuncu seçersin, paketler kategori kategori karşılaştırılır.
    - maç başı ortalamalar (sezon / son 30 / 14 / 7 gün), oyuncu başına z-skor

@@ -1,7 +1,7 @@
 // The app's "API", computed in the browser from the league file. Each function returns
 // exactly what the UI expects (see ../types.ts).
 import type {
-  AllPlay, Balance, DraftReport, Edit, GridCell, LeagueResponse, MovesReport, Player, PlayerProfile, Power, Standings, TeamProfile, TradeFix, TradeResult, WeekData, WhatIfResult,
+  AllPlay, Balance, DraftReport, Edit, GridCell, LeagueResponse, MovesReport, Player, PlayerProfile, Power, Standings, TeamProfile, TradeFix, TradeResult, WeekData, WeekGame, WeekMatchups, WhatIfResult,
 } from "../types";
 import { draftReport, movesReport, Valuer } from "./analysis";
 import {
@@ -162,6 +162,24 @@ export class LocalApi {
     };
   }
 
+  /** Every pairing of a week with its category score (home page). */
+  matchups(week: number): WeekMatchups {
+    return this.memo(`matchups:${week}`, () => {
+      const d = this.data, lg = d.engineLeague(), off = d.official(week);
+      const info = d.league().weeks.find((w) => w.week === week);
+      let wk: Week | null = null;
+      try { wk = this.weekAll(week); } catch { /* not synced yet */ }
+      const games: WeekGame[] = d.matchups(week).map(([a, b]) => {
+        const official = !!(off[a] && off[b]);
+        const played = wk && wk.days.some((day) => Object.keys(day.stats).length > 0);
+        const r = official ? headToHead(off[a], off[b], lg) : played ? whatIf(lg, wk!, a, b, []).actual : null;
+        return { a, b, score: r?.score ?? null, result: r?.result ?? null, a_points: r?.a_points, b_points: r?.b_points, official };
+      });
+      const final = d.archived || !!d.store.weeks[String(week)]?.final;
+      return { week, start: info?.start ?? null, end: info?.end ?? null, final, games };
+    });
+  }
+
   whatif(req: WhatIfRequest): WhatIfResult {
     const d = this.data, lg = d.engineLeague();
     const wk = this.weekAll(req.week);
@@ -238,6 +256,7 @@ export class LocalApi {
     if (p === "/api/trade") return this.trade(body as TradeRequest);
     if (week) return this.week(+week[1], q.get("team") ?? "", q.get("opponent"));
     if (p === "/api/whatif") return this.whatif(body as WhatIfRequest);
+    if (p === "/api/matchups") return this.matchups(Number(q.get("week")));
     if (p === "/api/allplay") return this.allplay(q.get("team") ?? "");
     if (p === "/api/draft") return this.draft();
     if (p === "/api/moves") return this.moves();

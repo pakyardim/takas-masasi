@@ -12,10 +12,11 @@ import { Playoffs } from "./tabs/Playoffs";
 import { Leaders } from "./tabs/Leaders";
 import { Fixture } from "./tabs/Fixture";
 import { WhatIf } from "./tabs/WhatIf";
+import { Home } from "./tabs/Home";
 import { WRAPPED, WRAPPED_YEAR } from "./flags";
 import { Nav } from "./Nav";
 import PAGES from "./pages.json";
-import { pageFromLocation, pagePath } from "./route";
+import { goTo, HOME, pageFromLocation, pagePath, plainClick } from "./route";
 
 /** "Paketlenmiş" (flags.ts): fetched on first visit. While the flag is off this whole branch
  *  is dropped at build time, so the tab's code is not even in the built site. */
@@ -29,7 +30,7 @@ function WrappedTab() {
 }
 
 const VIEWS: Record<string, ComponentType> = {
-  trade: Trade, whatif: WhatIf, fixture: Fixture, power: Power, standings: Standings,
+  home: Home, trade: Trade, whatif: WhatIf, fixture: Fixture, power: Power, standings: Standings,
   playoffs: Playoffs, leaders: Leaders, injuries: Injuries, draft: Draft, moves: Moves,
 };
 // pages.json is shared with the build (one HTML file per page, with its own link preview)
@@ -40,7 +41,7 @@ const TABS: { id: string; label: string; desc?: string; view: ComponentType; spe
 /** tabs for the season on screen: power rankings use today's rosters and "Paketlenmiş" is
  *  about this year, so neither is there for old seasons */
 const tabs = () => TABS.filter((t) => !((t.id === "power" || t.id === "wrapped") && store.season.archived));
-const current = () => pageFromLocation(tabs().map((t) => t.id), "trade");
+const current = () => pageFromLocation(tabs().map((t) => t.id), HOME);
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -63,7 +64,7 @@ export function App() {
     setTab(id);
     setSeen((s) => (s.includes(id) ? s : [...s, id]));
     const label = TABS.find((t) => t.id === id)?.label;
-    document.title = label ? `${label} · Takas Masası` : "Takas Masası";
+    document.title = label && id !== HOME ? `${label} · Takas Masası` : "Takas Masası";
     const want = pagePath(id, location.search);
     if (location.pathname + location.search + location.hash !== want) {
       if (how === "push") history.pushState(null, "", want);
@@ -76,7 +77,9 @@ export function App() {
   return (
     <>
       <header>
-        <div class="topbar"><div class="brand-name">takas<span>masası</span></div></div>
+        <div class="topbar">
+          <a class="brand-name" href={"/" + location.search} title="Ana sayfa" onClick={(e) => { if (plainClick(e)) { e.preventDefault(); goTo(HOME); } }}>takas<span>masası</span></a>
+        </div>
         <Nav pages={ready ? tabs() : TABS} active={tab} onOpen={open} />
       </header>
       <div id="league-name">

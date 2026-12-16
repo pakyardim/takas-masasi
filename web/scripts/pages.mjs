@@ -15,7 +15,9 @@ const dist = new URL("../dist/", import.meta.url);
 const site = (process.env.SITE_URL || "").replace(/\/+$/, "");
 const vercelOut = process.argv.includes("--vercel") ? process.argv[process.argv.indexOf("--vercel") + 1] : null;
 
-const pages = JSON.parse(readFileSync(new URL("../src/pages.json", import.meta.url), "utf8"));
+const all = JSON.parse(readFileSync(new URL("../src/pages.json", import.meta.url), "utf8"));
+const home = all.find((p) => p.id === "home");          // the home page is index.html ("/")
+const pages = all.filter((p) => p.id !== "home");
 if (process.env.VITE_WRAPPED === "1") {
   const year = readFileSync(new URL("../src/flags.ts", import.meta.url), "utf8").match(/WRAPPED_YEAR = (\d+)/)?.[1];
   pages.unshift({ id: "wrapped", label: `${year} Paketlenmiş`, desc: `Takımının ${year} yılı, hikâye hikâye.` });
@@ -49,11 +51,11 @@ function head({ id, label, desc }) {
 }
 
 const withHead = (page) => template.replace(/<title>[^<]*<\/title>/, head(page));
-writeFileSync(new URL("index.html", dist), withHead({}));
+writeFileSync(new URL("index.html", dist), withHead({ desc: home?.desc }));
 for (const p of pages) writeFileSync(new URL(`${p.id}.html`, dist), withHead(p));
 
 mkdirSync(new URL("og/", dist), { recursive: true });
-writeFileSync(new URL("og/pages.json", dist), JSON.stringify({ league, pages: [{ id: "home", label: "", desc: "" }, ...pages] }));
+writeFileSync(new URL("og/pages.json", dist), JSON.stringify({ league, pages: [{ id: "home", label: "", desc: home?.desc ?? "" }, ...pages] }));
 
 if (vercelOut) {
   // /trade and /trade/ -> trade.html; files (assets, data, og) as they are; anything else -> the app

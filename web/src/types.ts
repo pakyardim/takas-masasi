@@ -26,6 +26,11 @@ export interface Matchup {
   categories?: CatResult[]; score?: Score; result: Res; a_points?: number; b_points?: number;
 }
 export interface Brief { score?: Score; result: Res; a_points?: number; b_points?: number }
+/** A week's pairings with their scores (home page): Yahoo's official totals once the week has
+ *  them, else the daily box scores so far; score null before any game is played. */
+export interface WeekGame { a: string; b: string; score: Score | null; result: Res | null; a_points?: number; b_points?: number; official: boolean }
+/** final: the week is over and its official totals are stored for good */
+export interface WeekMatchups { week: number; start: string | null; end: string | null; final: boolean; games: WeekGame[] }
 
 // ---- trade
 export interface TradeCat {

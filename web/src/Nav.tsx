@@ -4,18 +4,21 @@
 //   when that page is one of the hidden ones);
 // - phones: one button with the open page's name; it opens a sheet with every page.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { HOME, hrefOf, plainClick } from "./route";
 
 export type NavPage = { id: string; label: string; desc?: string; special?: boolean };
 const PHONE = 640;
 const GAP = 4;
 
-export function Nav({ pages, active, onOpen }: { pages: NavPage[]; active: string; onOpen: (id: string) => void }) {
+export function Nav({ pages: all, active, onOpen }: { pages: NavPage[]; active: string; onOpen: (id: string) => void }) {
+  // the home page is reached from the logo; on phones it is also the first item of the sheet
+  const pages = all.filter((p) => p.id !== HOME);
   const nav = useRef<HTMLElement>(null);
   const measure = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(pages.length);
   const [phone, setPhone] = useState(false);
   const [menu, setMenu] = useState(false);
-  const cur = pages.find((p) => p.id === active) ?? pages[0];
+  const cur = all.find((p) => p.id === active) ?? pages[0];
 
   // how many pages fit in the row, measured from a hidden copy of the buttons
   useLayoutEffect(() => {
@@ -61,14 +64,14 @@ export function Nav({ pages, active, onOpen }: { pages: NavPage[]; active: strin
 
   const tabClass = (p: NavPage) => `tab${p.id === active ? " active" : ""}${p.special ? " tab-special" : ""}`;
   const shown = phone ? [] : pages.slice(0, fit);
-  const hidden = phone ? pages : pages.slice(fit);
+  const hidden = phone ? all : pages.slice(fit);
   const activeHidden = hidden.some((p) => p.id === active);
 
   return (
     <nav ref={nav} class={phone ? "nav-phone" : ""} aria-label="Sayfalar">
       <span class="nav-label"><span class="ball" /> Fantasy Basketbol</span>
       {shown.map((p) => (
-        <a key={p.id} href={`/${p.id}`} class={tabClass(p)} aria-current={p.id === active ? "page" : undefined}
+        <a key={p.id} href={hrefOf(p.id)} class={tabClass(p)} aria-current={p.id === active ? "page" : undefined}
           onClick={(e) => { if (plainClick(e)) { e.preventDefault(); onOpen(p.id); } }}>{p.label}</a>
       ))}
       {phone ? (
@@ -86,7 +89,7 @@ export function Nav({ pages, active, onOpen }: { pages: NavPage[]; active: strin
           <div class={phone ? "nav-menu nav-sheet" : "nav-menu"} role="menu">
             {phone && <div class="nav-sheet-head">Sayfalar</div>}
             {hidden.map((p) => (
-              <a key={p.id} role="menuitem" href={`/${p.id}`} class={`nav-item${p.id === active ? " active" : ""}${p.special ? " special" : ""}`}
+              <a key={p.id} role="menuitem" href={hrefOf(p.id)} class={`nav-item${p.id === active ? " active" : ""}${p.special ? " special" : ""}`}
                 aria-current={p.id === active ? "page" : undefined}
                 onClick={(e) => { if (plainClick(e)) { e.preventDefault(); setMenu(false); onOpen(p.id); } }}>
                 <b>{p.label}</b>
@@ -104,6 +107,3 @@ export function Nav({ pages, active, onOpen }: { pages: NavPage[]; active: strin
     </nav>
   );
 }
-
-/** a click that should switch the page here (not a new tab / window) */
-const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
