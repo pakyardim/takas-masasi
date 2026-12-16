@@ -224,6 +224,19 @@ a.ghost.btn:hover { background: var(--sel); }
 .luck-grid > div { min-width: 0; }
 @media (max-width: 760px) { .luck-grid { grid-template-columns: 1fr; } }
 
+/* ---------- fixture luck ---------- */
+.fx-bars { display: grid; gap: 4px; }
+.fx-bar { display: grid; grid-template-columns: 30px 1fr 92px; align-items: center; gap: 8px; min-height: 24px; border-radius: 6px; padding: 0 6px; }
+.fx-bar:hover { background: var(--panel); }
+.fx-bar .p { font-weight: 700; text-align: right; }
+.fx-bar .track > span { display: block; height: 14px; border-radius: 0 4px 4px 0; background: #b99ae6; }
+.fx-bar .v { font-size: 13px; white-space: nowrap; }
+.fx-bar.real .track > span { background: var(--brand); }
+.fx-bar.real .v { font-weight: 800; }
+.fx-weeks { white-space: normal; }
+.fx-weeks > span { display: inline-block; margin: 2px 14px 2px 0; white-space: nowrap; }
+.vs-table.fx-grid td.vs-cell { min-width: 32px; }
+
 /* ---------- name links + player / team popup ---------- */
 .plink { cursor: pointer; border-radius: 4px; }
 .plink:hover .pl-name, .plink.pl-name:hover, .plink:hover > span:last-child { text-decoration: underline; }

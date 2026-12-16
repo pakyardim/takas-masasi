@@ -14,18 +14,22 @@ Uygulama **statik bir site**: lig verisini tek bir dosyadan (`data/league.json`)
    - **Başka rakip:** o haftaki istatistiklerinle ligdeki her takıma karşı skorun
    - **Günlük diziliş:** bir oyuncuyu tek bir gün için oynat ya da oynatma
    - **Oyuncu değiştir:** çıkan oyuncunun aktif olduğu günlerde yerine gelenin o günkü istatistiği sayılır
-3. **Güç Sıralaması:** %45 "herkese karşı" kategori oranı, %25 son 2 haftanın formu, %30 bugünkü kadro gücü; fikstür şansı ve haftalık değişim.
-4. **Puan Durumu:** Aynı sezonun dört formatta sıralaması: H2H Kategori (gerçek), H2H Tek Galibiyet, Rotisserie ve Puan ligi.
+3. **Fikstür Şansı:** Haftalık istatistikler aynı kalsa, yalnızca rakipler değişseydi.
+   - **Fikstür başka türlü olsaydı:** her takımın gerçek sırası, binlerce başka fikstürdeki ortalama sırası ve olağan aralığı; fikstürün kazandırdığı ya da kaybettirdiği kategori
+   - **Kaçıncıyla oynadı:** her hafta rakibin sırası (güncel, o hafta sonundaki ya da o haftaki performans sırası), kaçıncıyla kaç kez oynandığı ve rakiplerin zorluğu
+   - **Fikstür değişimi:** iki takım fikstürlerini değiştirseydi her birinin sırası ve rekoru
+4. **Güç Sıralaması:** %45 "herkese karşı" kategori oranı, %25 son 2 haftanın formu, %30 bugünkü kadro gücü; fikstür şansı ve haftalık değişim.
+5. **Puan Durumu:** Aynı sezonun dört formatta sıralaması: H2H Kategori (gerçek), H2H Tek Galibiyet, Rotisserie ve Puan ligi.
    - **Kim kimi yenerdi:** her takımın her takıma karşı, her hafta karşılaşsalardı alacağı hafta ve kategori rekoru; ya da tek bir haftanın skoru
    - **Tüm sezonlar:** okunmuş eski sezonlar menajer adına göre yan yana (sıra, toplam rekor, herkese karşı, şans)
-5. **Playoff:** Eşleşme ağacı (bay geçenlerle), her playoff maçının kategori kategori skoru, sıralama maçları (3.lük, 5.lik, teselli) ve son sıralama.
+6. **Playoff:** Eşleşme ağacı (bay geçenlerle), her playoff maçının kategori kategori skoru, sıralama maçları (3.lük, 5.lik, teselli) ve son sıralama.
    - playoff başlamadan önce: bugünkü sıralamayla playoff hattı ve hatta kategori galibiyeti farkı
    - **Playoff geçmişi:** okunmuş eski sezonların şampiyonları, finalleri ve menajer bazında şampiyonluk, final, playoff rekoru
-6. **Kategori Liderleri:** Her kategoride maç başı en iyi 10 oyuncu (sezon ya da son 30/14/7 gün; serbest oyuncular dahil ya da yalnızca kadrolular) ve sezon toplamında o kategoride önde olan ilk 3 fantasy takımı.
+7. **Kategori Liderleri:** Her kategoride maç başı en iyi 10 oyuncu (sezon ya da son 30/14/7 gün; serbest oyuncular dahil ya da yalnızca kadrolular) ve sezon toplamında o kategoride önde olan ilk 3 fantasy takımı.
    - **Menajerler:** her takımın her kategoride sezon toplamı, takımlar arası sırası ve o kategoride haftalık eşleşmelerdeki rekoru; ortalama sıra, kategori liderleri (2. ile farkla) ve her kategorinin tek haftalık rekoru
-7. **Draft:** Her seçimin bugüne kadarki değeri, takımların draft sıralaması.
-8. **Transferler:** Serbest oyuncu eklemelerinin ve takasların, oyuncunun yeni takımında ürettiği değere göre sıralaması.
-9. **Sakatlıklar:** Takım ve oyuncu bazında IL günleri, kaçırılan maçlar ve kaybedilen değer.
+8. **Draft:** Her seçimin bugüne kadarki değeri, takımların draft sıralaması.
+9. **Transferler:** Serbest oyuncu eklemelerinin ve takasların, oyuncunun yeni takımında ürettiği değere göre sıralaması.
+10. **Sakatlıklar:** Takım ve oyuncu bazında IL günleri, kaçırılan maçlar ve kaybedilen değer.
 
 **2026 Paketlenmiş** (yıl sonu sekmesi; Aralık sonuna kadar yalnızca geliştirmede görünür, bkz. [Yayına alma](#yayına-alma-vercel)): Seçili takımın 2026 yılı, tam ekran hikâyeler halinde. Hikâyeler sırayla yılın karnesi, büyük sayılar, en çok güvendiğin oyuncu, MVP, ligin MVP'leri, yılın beşlisi, yılın performansı, yedek kulübesi, yılın transferi (en hareketli gün ve hafta günü dahil), yılın takası, kategori kimliği, en fark attığın maç, kalbini kıran hafta, baş belan ve favori rakibin, sezon sonuçları ve fikstür şansı. Oyuncu gösteren hikâyeler aynı ölçüde ligdeki sırayı ve öndeki takımla farkı da verir: "ligin MVP'leri" her takımın MVP'sini seninkiyle farkıyla sıralar; en çok oynayan, beşli, performans, yedek kulübesi ve transfer hikâyelerinde de bir karşılaştırma satırı var. "Yılın takası" takımın yıl içindeki takasları arasından iki tarafın aldığı değer farkının en büyük olduğunu iki taraflı gösterir (değer, Transferler sayfasındaki gibi oyuncunun takastan sonra yeni takımına ürettiği değerdir); takas yapmayan takım ligin aynı ölçüdeki takasını görür. Takasla gelen MVP, en çok oynayan ya da yılın performansının sahibi için hikâyesinde takas tarihi yazar. Karşılaştırmaya yıl içinde eşleşme oynayan bütün takımlar girer; yalnızca bir sezonda oynayan takım o sezonun etiketiyle görünür. Son hikâyede iki görsel düğmesi var: 1080×1920 hikâye görseli ve özet görseli (özet görselinde "Ligle karşılaştırma" ve "Ligin MVP'leri" tabloları da var).
 - Yıl, iki sezonun yarısından oluşur: 2025-26'nın ikinci yarısı (playoff dahil) ve 2026-27'nin ilk yarısı. Son günü 2026'da olan bütün bitmiş eşleşmeler sayılır, yani 29 Aralık 2025'te başlayan hafta da dahil. Oyuncu sayıları bu eşleşmelerin günlük kutu skorlarından gelir; transferler takvim yılına göre sayılır.
@@ -172,6 +176,7 @@ npm run build      # tip kontrolü + derleme
 | `web/src/engine/core.ts`                      | Saf hesaplama: kategori karşılaştırma, z-skor, takas etkisi, hafta tekrarı               |
 | `web/src/engine/data.ts`                      | Lig dosyasına erişim                                                                     |
 | `web/src/engine/analysis.ts`, `rankings.ts`   | Draft/transfer değerleri, güç sıralaması, puan durumu                                    |
+| `web/src/engine/fixture.ts`                   | Fikstür şansı: başka fikstürler, rakip sıraları, fikstür değişimi                        |
 | `web/src/engine/history.ts`                   | Eski sezonların listesi, "Tüm sezonlar" tablosu ve playoff geçmişi                       |
 | `web/src/engine/playoffs.ts`                  | Playoff eşleşme ağacı, maç skorları ve son sıralama                                      |
 | `web/src/engine/leaders.ts`                   | Kategori liderleri (oyuncular ve menajerler)                                             |
@@ -197,6 +202,7 @@ Motor ilk olarak Python'da yazılmıştı; TypeScript'e taşınırken gerçek li
 - Geçmiş sezonlarda haftalık toplamlar Yahoo'nun maç sayfalarındaki resmi rakamlardır; günlük kutu skorlarının toplamındaki küçük düzeltme farkları burada yoktur. Tablolar playoff hariç normal sezonu kapsar: lig ayarlarında playoff haftaları okunamazsa, her takımın tam bir eşleşmesi olan haftalar normal sezon sayılır.
 - Geçmiş sezonlarda sakat gün olarak yalnızca IL yuvası sayılır: eski sayfalardaki sakatlık etiketi o günün değil bugünün durumunu gösterebilir. Oyuncunun o günkü NBA takımı okunamazsa o gün kaçırılan maç sayılmaz.
 - Playoff: eşleşmeler ve skorlar Yahoo'nun playoff haftalarındaki maçlarından ve haftalık toplamlarından gelir (eski sezonlarda playoff günleri okunmaz). Normal sezon sırası sitenin hesabıdır (H2H kategori oranı); Yahoo'nun eşitlik bozma kuralı farklı olabileceği için kimin playoff'a girdiği ve kimin bay geçtiği oynanan maçlardan okunur. Kategoride berabere biten bir playoff maçında üst sıradaki takım tur atlamış sayılır (Yahoo'nun playoff eşitlik kuralı okunmuyor). Okunmuş dört eski sezonda hesaplanan son sıralama Yahoo'nun sezon sonu sıralamasıyla birebir aynı.
+- Fikstür Şansı: başka fikstürler, ligin gerçek fikstüründeki yerlerin takımlara yeniden dağıtılmasıyla üretilir; yani tekrar eşleşmelerin düzeni korunur. 7 takıma kadar bütün dağılımlar, daha büyük liglerde sabit tohumlu 10.000 rastgele dağılım denenir (sayfa her açılışta aynı sayıları gösterir). "En iyi" ve "en kötü" sıra denenen fikstürler içindir. Yalnızca biten normal sezon haftaları sayılır.
 - Kategori liderleri: sıralamaya en çok maç oynayanın en az yarısı kadar maç oynayanlar girer. Yüzde kategorilerinde bunların ortanca deneme sayısı (maç başı), top kaybında ortanca süre de şarttır; az oynayan biri bu kategorilerde lider görünmesin diye. Son 30/14/7 gün ortalamaları yalnızca kadrodaki oyuncular için okunur, serbest oyuncular yalnızca sezon ortalamasında vardır. Eski sezonlarda yalnızca sezon ortalaması var.
 - Yahoo bazı eski sezonlarda menajeri "--hidden--" diye gizler. Gizli menajer ad yokmuş gibi okunur (hepsi tek bir menajer sayılmasın diye). Doğru adlar elle `data/history/managers.json` dosyasına yazılır: `{"seasons": {"<lig no>": {"<takım no>": "Menajer"}}}`. Site eski sezonları yüklerken bunu uygular; sezonu eklentiyle yeniden okumak bu dosyayı silmez. Aynı adlı iki farklı kişi farklı yazılmalı (ör. "Kaan R.").
 - "Tüm sezonlar" sezonları menajer adına göre birleştirir. Menajer adı Yahoo'nun takımlar sayfasından okunur; bir sezonda okunamazsa takım adına göre birleştirilir. "Yahoo sırası" Yahoo'nun o sezon için gösterdiği puan durumudur (playoff sonuçlarını içerebilir).
