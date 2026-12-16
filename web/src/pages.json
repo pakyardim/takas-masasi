@@ -1,0 +1,12 @@
+[
+  { "id": "trade", "label": "Takas Analizi", "desc": "İki takım arasındaki takasın kategori kategori etkisi: net değer ve lig sırası." },
+  { "id": "whatif", "label": "Ya Olsaydı?", "desc": "Geçmiş bir haftayı yeniden oynat: başka bir rakibe karşı, farklı bir dizilişle ya da farklı oyuncularla." },
+  { "id": "fixture", "label": "Fikstür Şansı", "desc": "Haftalık istatistikler aynı kalsa, yalnızca rakiplerin sırası değişseydi lig nasıl biterdi?" },
+  { "id": "power", "label": "Güç Sıralaması", "desc": "Fikstür şansından arındırılmış performans, son form ve bugünkü kadro gücü." },
+  { "id": "standings", "label": "Puan Durumu", "desc": "Puan durumu ve aynı sezonun başka lig formatlarındaki hâli." },
+  { "id": "playoffs", "label": "Playoff", "desc": "Eşleşme ağacı, her playoff maçının kategori skorları ve son sıralama." },
+  { "id": "leaders", "label": "Kategori Liderleri", "desc": "Her kategoride maç başı en iyi oyuncular ve kategori kategori fantasy takımları." },
+  { "id": "injuries", "label": "Sakatlıklar", "desc": "Hafta hafta sakat oyuncular, kaçırılan maçlar ve kaybedilen üretim." },
+  { "id": "draft", "label": "Draft", "desc": "Kim iyi draft yaptı? Her seçimin bugüne kadarki değeri." },
+  { "id": "moves", "label": "Transferler", "desc": "Serbest oyuncu eklemeleri ve takaslar: kim en iyi hamleyi yaptı?" }
+]

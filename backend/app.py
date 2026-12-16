@@ -9,6 +9,7 @@ Run:  uvicorn backend.app:app --reload
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -144,8 +145,15 @@ def favicon():
     return FileResponse(ROOT / "web" / "public" / "favicon.svg", media_type="image/svg+xml")
 
 
+# the site's pages live at /trade, /draft ... (web/src/pages.json; "wrapped" is a flagged page)
+PAGES = {p["id"] for p in json.loads((ROOT / "web" / "src" / "pages.json").read_text(encoding="utf-8"))} | {"wrapped"}
+
+
 @app.get("/")
-def index():
+@app.get("/{page}", include_in_schema=False)
+def index(page: str | None = None):
+    if page is not None and page.removesuffix(".html") not in PAGES:
+        raise HTTPException(404)
     if not (DIST / "index.html").exists():
         return HTMLResponse(NOT_BUILT, status_code=503)
     # never cache the entry page: it points at the current hashed asset files

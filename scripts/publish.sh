@@ -15,14 +15,27 @@ if [ ! -f .vercel/project.json ]; then
   $VERCEL link
 fi
 
-echo "Site derleniyor…"
-(cd web && npm run --silent build:site)
+# Sitenin adresi: bağlantı önizlemelerindeki görsel tam adres ister. Bir kez sorulur, .vercel/site-url
+# dosyasında saklanır (repoya girmez). Değiştirmek için: SITE_URL=https://... scripts/publish.sh
+if [ -z "${SITE_URL:-}" ] && [ -f .vercel/site-url ]; then SITE_URL="$(cat .vercel/site-url)"; fi
+if [ -z "${SITE_URL:-}" ]; then
+  DEFAULT_URL="https://$(sed -n 's/.*"projectName":"\([^"]*\)".*/\1/p' .vercel/project.json).vercel.app"
+  read -r -p "Sitenin adresi [$DEFAULT_URL]: " SITE_URL
+  SITE_URL="${SITE_URL:-$DEFAULT_URL}"
+fi
+SITE_URL="${SITE_URL%/}"
+echo "$SITE_URL" > .vercel/site-url
+export SITE_URL
 
-# Vercel Build Output API: static/ klasörü olduğu gibi yayınlanır, projedeki derleme ayarları devreye girmez
+echo "Site derleniyor…"
 rm -rf .vercel/output
 mkdir -p .vercel/output
+(cd web && npm run --silent build && node scripts/copy-data.mjs && node scripts/pages.mjs --vercel ../.vercel/output/config.json)
+.venv/bin/python scripts/og.py web/dist
+
+# Vercel Build Output API: static/ klasörü olduğu gibi yayınlanır, projedeki derleme ayarları devreye girmez.
+# config.json (pages.mjs yazar): /trade gibi adresler kendi HTML dosyasına, bilinmeyenler uygulamaya gider.
 cp -R web/dist .vercel/output/static
-echo '{"version":3}' > .vercel/output/config.json
 
 echo "Vercel'e yükleniyor…"
 $VERCEL deploy --prebuilt --prod

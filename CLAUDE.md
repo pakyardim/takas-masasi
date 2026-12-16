@@ -18,6 +18,8 @@ Her yeni sayfa ve her yeni kart ya da tablo bölümü, **görsel çıkarma seçe
 
 Mevcut görseller: takas (Takas Analizi), herkese karşı (Ya Olsaydı?), senaryo (Ya Olsaydı?), fikstür şansı, güç sıralaması, puan durumu, playoff (eşleşme ağacı, sıralama maçları, son sıralama, seçili maçın kategorileri; playoff başlamadıysa playoff yarışı), playoff geçmişi (Playoff'taki kart), kategori liderleri (oyuncular ve menajerler, iki ayrı görsel), draft, transfer, sakatlıklar, oyuncu ve takım profili (isme tıklayınca açılan pencere), kim kimi yenerdi (puan durumu görselinin içinde), tüm sezonlar (Puan Durumu'ndaki kart), 2026 Paketlenmiş (özet görseli ve son hikâyedeki 1080×1920 hikâye görseli).
 
+Yeni sayfa: `web/src/pages.json` dosyasına ekle (adres, menüdeki ad, bağlantı önizlemesi açıklaması) ve bileşeni `app.tsx` içindeki `VIEWS` listesine koy. Adres, sayfa başına HTML, önizleme görseli ve Vercel yönlendirmesi bu listeden üretilir. Bayraklı bir sayfa `pages.json` dosyasına girmez (metni bayrak kapalıyken derlemeye girerdi); `app.tsx` ve `web/scripts/pages.mjs` içinde bayrakla eklenir.
+
 Bayraklı özellikler (`web/src/flags.ts`, ör. 2026 Paketlenmiş): bayrak kapalıyken kodu derlenmiş siteye girmemeli. Sekme `app.tsx` içinde bayrağın içindeki dinamik `import()` ile yüklenir; değişiklikten sonra bayraksız derleyip `web/dist` içinde sekmenin metinlerini ara.
 
 Eski sezonlar: üstteki sezon seçici bütün sayfaları seçilen sezona çevirir (`store.season.archived`). Yeni bir sayfa eski sezonda da çalışmalı ya da o sezonda gizlenmeli (Güç Sıralaması gibi).

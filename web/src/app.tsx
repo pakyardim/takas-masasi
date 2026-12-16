@@ -13,6 +13,9 @@ import { Leaders } from "./tabs/Leaders";
 import { Fixture } from "./tabs/Fixture";
 import { WhatIf } from "./tabs/WhatIf";
 import { WRAPPED, WRAPPED_YEAR } from "./flags";
+import { Nav } from "./Nav";
+import PAGES from "./pages.json";
+import { pageFromLocation, pagePath } from "./route";
 
 /** "Paketlenmiş" (flags.ts): fetched on first visit. While the flag is off this whole branch
  *  is dropped at build time, so the tab's code is not even in the built site. */
@@ -25,74 +28,75 @@ function WrappedTab() {
   return error ? <div class="error">{error}</div> : View ? <View /> : <div class="card empty">Yükleniyor…</div>;
 }
 
-const TABS: { id: string; label: string; view: ComponentType; special?: boolean }[] = [
+const VIEWS: Record<string, ComponentType> = {
+  trade: Trade, whatif: WhatIf, fixture: Fixture, power: Power, standings: Standings,
+  playoffs: Playoffs, leaders: Leaders, injuries: Injuries, draft: Draft, moves: Moves,
+};
+// pages.json is shared with the build (one HTML file per page, with its own link preview)
+const TABS: { id: string; label: string; desc?: string; view: ComponentType; special?: boolean }[] = [
   ...(WRAPPED ? [{ id: "wrapped", label: `${WRAPPED_YEAR} Paketlenmiş`, view: WrappedTab, special: true }] : []),
-  { id: "trade", label: "Takas Analizi", view: Trade },
-  { id: "whatif", label: "Ya Olsaydı?", view: WhatIf },
-  { id: "fixture", label: "Fikstür Şansı", view: Fixture },
-  { id: "power", label: "Güç Sıralaması", view: Power },
-  { id: "standings", label: "Puan Durumu", view: Standings },
-  { id: "playoffs", label: "Playoff", view: Playoffs },
-  { id: "leaders", label: "Kategori Liderleri", view: Leaders },
-  { id: "injuries", label: "Sakatlıklar", view: Injuries },
-  { id: "draft", label: "Draft", view: Draft },
-  { id: "moves", label: "Transferler", view: Moves },
+  ...PAGES.map((p) => ({ ...p, view: VIEWS[p.id] })),
 ];
 /** tabs for the season on screen: power rankings use today's rosters and "Paketlenmiş" is
  *  about this year, so neither is there for old seasons */
 const tabs = () => TABS.filter((t) => !((t.id === "power" || t.id === "wrapped") && store.season.archived));
-const fromHash = () => tabs().find((t) => t.id === location.hash.slice(1))?.id ?? "trade";
+const current = () => pageFromLocation(tabs().map((t) => t.id), "trade");
 
 export function App() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState(fromHash);
+  const [tab, setTab] = useState(current);
   // a tab is mounted on first visit and then kept (hidden) so it does not reload or lose its state
-  const [seen, setSeen] = useState<string[]>([fromHash()]);
+  const [seen, setSeen] = useState<string[]>([current()]);
 
   useEffect(() => {
-    loadLeague().then(() => { setReady(true); open(fromHash()); }).catch((e) => setError(e.message));
-    const onHash = () => open(fromHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    loadLeague().then(() => { setReady(true); show(current(), "replace"); }).catch((e) => setError(e.message));
+    // Back / Forward between pages
+    const onPop = () => show(current());
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("hashchange", onPop);     // old links: /#trade
+    return () => { window.removeEventListener("popstate", onPop); window.removeEventListener("hashchange", onPop); };
   }, []);
 
-  const open = (id: string) => {
+  /** show a page; "push" adds it to the browser history (a click), "replace" only fixes the address */
+  const show = (id: string, how: "push" | "replace" | "none" = "none") => {
     setTab(id);
     setSeen((s) => (s.includes(id) ? s : [...s, id]));
-    if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
+    const label = TABS.find((t) => t.id === id)?.label;
+    document.title = label ? `${label} · Takas Masası` : "Takas Masası";
+    const want = pagePath(id, location.search);
+    if (location.pathname + location.search + location.hash !== want) {
+      if (how === "push") history.pushState(null, "", want);
+      else history.replaceState(null, "", want);
+    }
   };
+  const open = (id: string) => { if (id !== tab) { show(id, "push"); window.scrollTo(0, 0); } };
   const lg = ready ? store.league : null;
 
   return (
     <>
       <header>
         <div class="topbar"><div class="brand-name">takas<span>masası</span></div></div>
-        <nav>
-          <span class="nav-label"><span class="ball" /> Fantasy Basketbol</span>
-          {(ready ? tabs() : TABS).map((t) => (
-            <button key={t.id} class={`tab${tab === t.id ? " active" : ""}${t.special ? " tab-special" : ""}`} onClick={() => open(t.id)}>{t.label}</button>
-          ))}
-        </nav>
-        <div id="league-name">
-          {!lg ? (error ? "" : "Yükleniyor…") : <>
-            <span>{lg.name} (ID# {lg.key})
-              {lg.synced_at && !store.season.archived ? ` · veri: ${new Date(lg.synced_at).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}` : ""}</span>
-            {store.seasons.length > 1 && (
-              <label class="me-pick">Sezon
-                <select value={store.season.key} onChange={(e) => setSeason(e.currentTarget.value)}>
-                  {store.seasons.map((s) => <option value={s.key} key={s.key}>{s.label}</option>)}
-                </select>
-              </label>
-            )}
-            <label class="me-pick">Takımım
-              <select value={lg.my_team} onChange={(e) => setMyTeam(e.currentTarget.value)}>
-                {lg.teams.map((t) => <option value={t.key} key={t.key}>{t.name}</option>)}
+        <Nav pages={ready ? tabs() : TABS} active={tab} onOpen={open} />
+      </header>
+      <div id="league-name">
+        {!lg ? (error ? "" : "Yükleniyor…") : <>
+          <span>{lg.name} (ID# {lg.key})
+            {lg.synced_at && !store.season.archived ? ` · veri: ${new Date(lg.synced_at).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}` : ""}</span>
+          {store.seasons.length > 1 && (
+            <label class="me-pick">Sezon
+              <select value={store.season.key} onChange={(e) => setSeason(e.currentTarget.value)}>
+                {store.seasons.map((s) => <option value={s.key} key={s.key}>{s.label}</option>)}
               </select>
             </label>
-          </>}
-        </div>
-      </header>
+          )}
+          <label class="me-pick">Takımım
+            <select value={lg.my_team} onChange={(e) => setMyTeam(e.currentTarget.value)}>
+              {lg.teams.map((t) => <option value={t.key} key={t.key}>{t.name}</option>)}
+            </select>
+          </label>
+        </>}
+      </div>
       <main>
         {ready && store.season.archived && (
           <div class="season-banner">

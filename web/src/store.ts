@@ -31,7 +31,7 @@ export function registerPlayers(more?: Players | Player[] | null) {
 }
 
 let local: LocalApi | null = null;
-let dataUrl = "./data";
+let dataUrl = "/data";
 const SEASON_PARAM = "sezon";
 const MY_TEAM_KEY = "takas.myTeam", MY_MANAGER_KEY = "takas.myManager";
 const remembered = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -40,7 +40,7 @@ const norm = (s: string | undefined) => (s ?? "").trim().toLocaleLowerCase("tr")
 
 /** Load the season on screen (the running one, or ?sezon=2025 for an old one) and set up
  *  in-browser calculation. Switching seasons reloads the page, so every tab starts fresh. */
-export async function loadLeague(url = "./data"): Promise<void> {
+export async function loadLeague(url = "/data"): Promise<void> {
   dataUrl = url;
   const [hist] = await Promise.all([loadHistoryIndex().catch(() => ({ seasons: [] as HistoryIndexEntry[] })), loadPhotos()]);
   store.history = hist.seasons;

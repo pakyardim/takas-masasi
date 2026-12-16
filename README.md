@@ -6,6 +6,7 @@ Uygulama **statik bir site**: lig verisini tek bir dosyadan (`data/league.json`)
 
 ## Sekmeler
 
+
 1. **Takas Analizi:** İki takımdan oyuncu seçersin, paketler kategori kategori karşılaştırılır.
    - maç başı ortalamalar (sezon / son 30 / 14 / 7 gün), oyuncu başına z-skor
    - her iki takımın kategori bazında lig sırasının takastan önceki ve sonraki hali
@@ -39,6 +40,8 @@ Uygulama **statik bir site**: lig verisini tek bir dosyadan (`data/league.json`)
 **Eski sezonlar:** Üstteki **Sezon** seçicisinden okunmuş bir eski sezon seçilince bütün sekmeler o sezonu gösterir (Güç Sıralaması hariç; o bugünkü kadroları kullanır). Eski sezonda tablolar playoff hariç normal sezonu kapsar (playoff'lar Playoff sekmesinde), haftalık toplamlar Yahoo'nun resmi rakamlarıdır, Puan Durumu'nda Yahoo'nun kendi sırası da görünür. Takas Analizi sezon sonu kadroları ve sezon ortalamalarıyla çalışır. Seçim adreste durur (`?sezon=2025`), bağlantı paylaşılabilir.
 
 Her sekmede bir **görsel oluştur** düğmesi var: o sayfadaki sonucu paylaşılabilir tek bir görsele çevirir (PNG / JPG / panoya kopyala).
+
+**Adresler ve menü:** Her sayfanın kendi adresi var (`/trade`, `/draft`, `/standings` ...; eski `/#trade` linkleri de çalışır ve yeni adrese çevrilir). Tarayıcının Geri / İleri düğmeleri sayfalar arasında gezer. Paylaşılan bir sayfa linki WhatsApp, X, Telegram gibi uygulamalarda o sayfanın adı, açıklaması ve önizleme görseliyle görünür. Sayfalar bir satıra sığmayınca sığmayanlar **Daha fazla** menüsüne geçer (açık sayfa oradaysa düğme onun adını gösterir); telefonda tek bir düğme açık sayfanın adını gösterir ve bütün sayfaları açıklamalarıyla listeleyen bir panel açar.
 
 Sağ üstteki **Takımım** seçimi, uygulamanın kimi "sen" sayacağını belirler; her ziyaretçi kendi takımını seçer ve seçim o tarayıcıda hatırlanır.
 
@@ -87,7 +90,9 @@ Site statik olduğu için sunucu gerekmez. Yayınlamak tek komut:
 scripts/publish.sh
 ```
 
-Komut siteyi derler, `data/` klasöründeki lig verisini ve logoları içine koyar ve hazır siteyi Vercel'e yükler (Vercel tarafında derleme yapılmaz). **Lig verisi repoya girmez.**
+Komut siteyi derler, `data/` klasöründeki lig verisini ve logoları içine koyar ve hazır siteyi Vercel'e yükler (Vercel tarafında derleme yapılmaz). **Lig verisi repoya girmez.** Ayrıca her sayfa için ayrı bir HTML dosyası (`trade.html` ...) ve 1200×630 bağlantı önizleme görseli (`og/trade.png` ...) üretir; Vercel `/trade` adresini `trade.html` dosyasından sunar.
+
+**Sitenin adresi:** Önizleme görselleri tam adres ister. İlk yayında komut sitenin adresini sorar (önerilen: `https://<proje-adı>.vercel.app`) ve `.vercel/site-url` dosyasına kaydeder. Adres değişirse (ör. kendi alan adın) o dosyayı sil ya da `SITE_URL=https://... scripts/publish.sh` ile yayınla. WhatsApp önizlemeleri bir süre önbellekte tutar; görsel adresine tarih eklendiği için yeni yayından sonra yeni paylaşımlar yeni görseli alır.
 
 İlk çalıştırmada:
 
@@ -184,6 +189,8 @@ npm run build      # tip kontrolü + derleme
 | `web/src/wrapped/`, `web/src/flags.ts`        | Paketlenmiş hikâyeleri, metinleri, hikâye görseli ve yayın bayrağı                       |
 | `web/src/engine/api.ts`                       | Sekmelerin kullandığı sorgular                                                           |
 | `web/src/tabs/`                               | Her sekme ayrı bir bileşen                                                               |
+| `web/src/pages.json`, `route.ts`, `Nav.tsx`   | Sayfa listesi (adres, ad, önizleme açıklaması), adresler ve menü                         |
+| `web/scripts/pages.mjs`, `scripts/og.py`      | Sayfa başına HTML (bağlantı önizlemesi) ve önizleme görselleri; Vercel yönlendirmesi     |
 | `web/src/share.ts`, `poster.ts`, `posters.ts` | Paylaşılabilir görseller                                                                 |
 | `web/tests/`                                  | Motor testleri; `fixtures/small-league.json` uydurma küçük bir lig ve beklenen sonuçları |
 | `backend/imported.py`, `backend/app.py`       | Senkron alıcısı ve veri dosyası                                                          |

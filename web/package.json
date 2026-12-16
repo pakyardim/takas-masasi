@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:site": "npm run build && node scripts/copy-data.mjs"
+    "build:site": "npm run build && node scripts/copy-data.mjs && node scripts/pages.mjs"
   },
   "dependencies": {
     "preact": "^10.24.0"
