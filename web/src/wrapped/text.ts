@@ -1,6 +1,6 @@
 // Words for "Paketlenmiş": Turkish dates, scores and category names, shared by the stories and
 // both images, so they always say the same thing.
-import type { WArrival, WCat, WPlayer, WrappedReport } from "../engine/wrapped";
+import type { WArrival, WAwardId, WAwardRow, WCat, WPlayer, WrappedReport } from "../engine/wrapped";
 import { num } from "../store";
 import type { Res, Score, StatLine } from "../types";
 
@@ -69,6 +69,41 @@ export function gapText(c: WCat): string {
   const pp = g * 100;
   return `${num(pp, pp < 0.1 ? 2 : 1)} ${w.unit}`;
 }
+
+// ---------------------------------------------------------------- the league's awards
+
+/** roast: an award nobody wants */
+export const AWARDS: Record<WAwardId, { title: string; what: string; roast: boolean }> = {
+  dolsuz: { title: "Yılın Dölsüzü", what: "Kaybettiği kategorileri en büyük farkla kaybeden.", roast: true },
+  kasap: { title: "Yılın Kasabı", what: "Kazandığı kategorileri en büyük farkla kazanan.", roast: false },
+  aglak: { title: "Yılın Ağlağı", what: "Kaybettiği kategorileri en küçük farkla kaybeden.", roast: true },
+  balli: { title: "Yılın Ballısı", what: "Fikstürün en çok galibiyet hediye ettiği.", roast: true },
+  bahtsiz: { title: "Yılın Bahtsızı", what: "Fikstürün en çok galibiyet çaldığı.", roast: true },
+  essek: { title: "Yılın Eşşeği", what: "Eşleşme başına kulübede en çok sayı çürüten.", roast: true },
+  amele: { title: "Yılın Amelesi", what: "Eşleşme başına aktif kadroda en çok maç oynatan.", roast: false },
+  hoca: { title: "Yılın Hocası", what: "Hafta içi hamleleri en çok kategori kazandıran.", roast: false },
+  tursucu: { title: "Yılın Turşucusu", what: "Eşleşme başına en az oyuncu ekleyen.", roast: true },
+  kazikci: { title: "Yılın Kazıkçısı", what: "Takaslarından en kârlı çıkan.", roast: false },
+};
+const halves = (x: number) => (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), Math.abs(x % 1) > 1e-9 ? 1 : 0);
+/** An award's number: the figure, what it counts, and what it rests on. */
+export function awardValue(id: WAwardId, x: WAwardRow): { v: string; u: string; n: string } {
+  switch (id) {
+    case "dolsuz": case "aglak": return { v: `%${num(x.value * 100, 1)}`, u: "ortalama fark", n: `kaybettiği ${x.n} kategoride` };
+    case "kasap": return { v: `%${num(x.value * 100, 1)}`, u: "ortalama fark", n: `kazandığı ${x.n} kategoride` };
+    case "balli": case "bahtsiz": return { v: signedNum(x.value), u: "galibiyet", n: `${x.n} normal sezon haftasında` };
+    case "essek": return { v: num(x.value, 1), u: "sayı / eşleşme", n: `kulübede toplam ${num(x.n)} sayı` };
+    case "amele": return { v: num(x.value, 1), u: "maç / eşleşme", n: `aktif kadroda ${num(x.n)} maç` };
+    case "hoca": return { v: halves(x.value), u: "kategori", n: `${x.n} eklemeyle` };
+    case "tursucu": return { v: num(x.value, 1), u: "ekleme / eşleşme", n: `yıl boyunca ${x.n} ekleme` };
+    case "kazikci": return { v: signedNum(x.value), u: "değer", n: `${x.n} takasta` };
+  }
+}
+
+/** "Yılın Bahtsızı", "Yılın Bahtsızı ve Yılın Ağlağı", "A, B ve C" */
+export const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ve ${xs[xs.length - 1]}`);
+/** The awards this team won, by title. */
+export const wonAwards = (r: WrappedReport): string[] => r.awards.filter((a) => a.rows[0].person === r.me.key).map((a) => AWARDS[a.id].title);
 
 // ---------------------------------------------------------------- players and games
 

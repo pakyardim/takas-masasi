@@ -5,12 +5,13 @@ import { useEffect, useState } from "preact/hooks";
 import { WRAPPED, WRAPPED_YEAR } from "../flags";
 import PAGES from "../pages.json";
 import { PosterButton } from "../PosterButton";
-import { homePoster } from "../posters";
+import { half, homePoster } from "../posters";
 import { goTo, hrefOf, plainClick } from "../route";
 import { api, num, pct, rec, signed, store } from "../store";
 import type { DraftReport, InjuryReport, LeadersReport, LuckReport, MovesReport, PlayoffReport, Power, Standings, WeekMatchups } from "../types";
 import { flip, gameScore, loadHome, tableOrder, weekState, type HomeData } from "../homeData";
 import type { FixtureReport } from "../engine/fixture";
+import type { NoMovesReport } from "../engine/nomoves";
 import { ErrorBox, PageHead, PlayerName, RankPill, TableWrap, TeamLogo, TeamName, useLoad } from "../ui";
 
 const desc = (id: string) => PAGES.find((p) => p.id === id)?.desc ?? "";
@@ -53,6 +54,7 @@ export function Home() {
           <TradeCard m={h.moves} />
           <WhatIfCard luck={h.luck} me={me} />
           <FixtureCard />
+          <NoMovesCard r={h.nomoves} />
           {h.power?.available && <PowerCard r={h.power} me={me} />}
           <LeadersCard r={h.leaders} />
           <InjuriesCard r={h.injuries} />
@@ -235,6 +237,17 @@ function FixtureCard() {
         <Line k="Fikstürden en çok kazanan"><TeamName team={luckiest!.team} plain /> <span class="pos">{signed(luckiest!.luck, 1)} kategori</span></Line>
         <Line k="En çok kaybeden"><TeamName team={unluckiest!.team} plain /> <span class="neg">{signed(unluckiest!.luck, 1)} kategori</span></Line>
       </> : null}
+    </PageCard>
+  );
+}
+
+function NoMovesCard({ r }: { r: NoMovesReport | null }) {
+  if (!r?.available || !r.done.length) return <PageCard to="nomoves" />;
+  const best = r.teams[0], worst = r.teams[r.teams.length - 1];
+  return (
+    <PageCard to="nomoves">
+      <Line k="Hamleleri en çok yarayan"><TeamName team={best.team} plain /> <span class={best.own.net > 0 ? "pos" : "muted"}>{half(best.own.net)} kategori</span></Line>
+      <Line k={worst.own.net < 0 ? "Hamleleri zarar veren" : "En az yarayan"}><TeamName team={worst.team} plain /> <span class={worst.own.net < 0 ? "neg" : "muted"}>{half(worst.own.net)} kategori</span></Line>
     </PageCard>
   );
 }

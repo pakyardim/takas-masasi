@@ -9,7 +9,8 @@ Storage: data/league.json (finished seasons: data/history/<league id>.json, same
             playoff_weeks, rosters, players, averages{season,last30,last14,last7}, synced_at},
   "weeks": {"4": {"pairs": [[a,b],...], "dates": [...], "official": {team: totals}}},
   "days":  {"2026-11-10": {team_id: [{player, slot, line}]}},
-  "players": {id: {id, name, nba_team, positions, status}}
+  "players": {id: {id, name, nba_team, positions, status}},
+  "gamelogs": {id: {at, days: {date: line or null}}}      (players dropped mid-week; see gamelogs.py)
 }
 """
 from __future__ import annotations
@@ -280,6 +281,14 @@ def merge_import(kind: str, data: dict, path: Path | None = None, archive_old: b
             put_player(store, pid, p)
     else:
         raise ValueError(f"unknown import kind {kind}")
+    if kind in ("week", "transactions"):
+        # box scores of players dropped during a week ("Hamle Etkisi"), a few per post; whatever
+        # goes wrong here must not fail the sync, the next one tries again
+        try:
+            from . import gamelogs
+            gamelogs.fill(store, limit=gamelogs.SYNC_BATCH)
+        except Exception:
+            pass
     sync_photos(store)
     store["last_import"] = datetime.now(timezone.utc).isoformat()
     save(store, path)

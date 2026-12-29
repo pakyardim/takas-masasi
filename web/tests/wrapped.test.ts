@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { LeagueData, type RawStore } from "../src/engine/data";
 import { matchTeams, wrapped } from "../src/engine/wrapped";
 import type { StatLine } from "../src/types";
-import { catValue, dayInOf, dayOf, gapText, span, yearIn } from "../src/wrapped/text";
+import { catValue, dayInOf, dayOf, gapText, listOf, span, wonAwards, yearIn } from "../src/wrapped/text";
 
 const CATS = ["FG%", "PTS", "REB", "AST", "TO"];
 const line = (PTS: number, REB: number, AST: number, TO: number, FGM: number, FGA: number, MIN = 30): StatLine => ({ PTS, REB, AST, TO, FGM, FGA, MIN });
@@ -313,3 +313,63 @@ describe("the words", () => {
   });
 });
 
+
+describe("the league's awards", () => {
+  const award = (id: string) => r.awards.find((a) => a.id === id);
+  it("ranks every team of the year that played enough, the winner first", () => {
+    expect(r.awards.map((a) => a.id)).toEqual(["dolsuz", "kasap", "aglak", "balli", "bahtsiz", "essek", "amele", "tursucu", "kazikci"]);
+    for (const a of r.awards) {
+      expect(a.rows.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(a.rows.map((x) => x.person)).size).toBe(a.rows.length);
+      for (const x of a.rows) { expect(Number.isFinite(x.value)).toBe(true); expect(r.persons[x.person]).toBeTruthy(); }
+    }
+    // teams of one half season are in the running too (2 matchups of the busiest team's 6)
+    expect(award("balli")!.rows.map((x) => x.person).sort()).toEqual(["o:700:3", "o:700:4", "p:1", "p:2", "p:3", "p:4"]);
+  });
+
+  it("measures how categories are lost and won by their relative gap", () => {
+    const dolsuz = award("dolsuz")!, aglak = award("aglak")!;
+    // the same number from both ends: who loses by the most, who by the least
+    expect(aglak.rows.map((x) => x.person)).toEqual([...dolsuz.rows].reverse().map((x) => x.person));
+    expect(dolsuz.rows[0]).toMatchObject({ person: "p:1", n: 13 });
+    // team 1's closest lost category of the year: the rebound it lost the heartbreak week by
+    expect(aglak.rows.find((x) => x.person === "p:1")!.cat).toMatchObject({ key: "REB", mine: 50, theirs: 51, opp: "o:700:3", round: "3. hafta", season: "2025-26" });
+    // five categories a matchup: a team with fewer than five won is left out
+    expect(award("kasap")!.rows.every((x) => x.n >= 5)).toBe(true);
+    expect(award("kasap")!.rows[0].person).toBe("p:1");
+  });
+
+  it("names the luckiest and the unluckiest by the same luck the luck story tells", () => {
+    expect(award("bahtsiz")!.rows[0]).toMatchObject({ person: "p:1", n: r.luck!.weeks });
+    expect(award("bahtsiz")!.rows[0].value).toBeCloseTo(r.luck!.value);
+    expect(award("balli")!.rows[0].person).toBe("o:700:3");
+    expect(award("balli")!.rows.at(-1)!.person).toBe("p:1");
+  });
+
+  it("counts games, adds and trades per team", () => {
+    // team 1 starts two players a matchup, everyone else one; old playoff weeks have no days
+    expect(award("amele")!.rows[0]).toMatchObject({ person: "p:1", value: 2, n: 8 });
+    // only team 1 has a bench: 5 + 5 + 5 + 40 points left on it over its four matchups with days
+    expect(award("essek")!.rows[0]).toMatchObject({ person: "p:1", value: 13.75, n: 55 });
+    // adds dated in the year over the matchups played: Eren 3 in 2, Ali 2 in 6
+    expect(award("tursucu")!.rows.at(-1)).toMatchObject({ person: "p:4", value: 1.5, n: 3 });
+    expect(award("tursucu")!.rows.find((x) => x.person === "p:1")).toMatchObject({ n: 2 });
+    // one trade, two sides: what one won the other lost
+    const k = award("kazikci")!.rows;
+    expect(k.map((x) => x.person)).toEqual(["p:1", "p:3"]);
+    expect(k[0].value).toBeCloseTo(-k[1].value);
+    expect(k[0].value).toBeGreaterThan(0);
+  });
+
+  it("lists the awards a team won by their titles", () => {
+    expect(wonAwards(r)).toEqual(["Yılın Dölsüzü", "Yılın Kasabı", "Yılın Bahtsızı", "Yılın Eşşeği", "Yılın Amelesi", "Yılın Kazıkçısı"]);
+    expect(listOf(["A"])).toBe("A");
+    expect(listOf(["A", "B"])).toBe("A ve B");
+    expect(listOf(["A", "B", "C"])).toBe("A, B ve C");
+    expect(wonAwards(wrapped(seasons(), "2", 2026, TODAY))).toEqual([]);
+  });
+
+  it("gives no award for moves when nobody's moves won a category", () => {
+    expect(award("hoca")).toBeUndefined();
+  });
+});

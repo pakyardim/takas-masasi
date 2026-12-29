@@ -3,6 +3,7 @@ import { api, num, store } from "./store";
 import type {
   DraftReport, InjuryReport, LeadersReport, LuckReport, MovesReport, PlayoffReport, Power, Standings, WeekGame, WeekMatchups,
 } from "./types";
+import type { NoMovesReport } from "./engine/nomoves";
 
 const safe = <T,>(path: string) => api<T>(path).catch(() => null);
 
@@ -18,17 +19,19 @@ export const tableOrder = (r: Standings) =>
 export interface HomeData {
   standings: Standings | null; power: Power | null; week: WeekMatchups | null; playoffs: PlayoffReport | null;
   luck: LuckReport | null; moves: MovesReport | null; draft: DraftReport | null; injuries: InjuryReport | null; leaders: LeadersReport | null;
+  nomoves: NoMovesReport | null;
 }
 
 export async function loadHome(): Promise<HomeData> {
   const old = store.season.archived, cw = store.league.current_week;
-  const [standings, power, week, playoffs, luck, moves, draft, injuries, leaders] = await Promise.all([
+  const [standings, power, week, playoffs, luck, moves, draft, injuries, leaders, nomoves] = await Promise.all([
     safe<Standings>("/api/standings"), old ? null : safe<Power>("/api/power"),
     old ? null : safe<WeekMatchups>(`/api/matchups?week=${cw}`), safe<PlayoffReport>("/api/playoffs"),
     safe<LuckReport>("/api/luck"), safe<MovesReport>("/api/moves"), safe<DraftReport>("/api/draft"),
     safe<InjuryReport>("/api/injuries"), safe<LeadersReport>("/api/leaders?period=season&scope=all"),
+    safe<NoMovesReport>("/api/nomoves"),
   ]);
-  return { standings, power, week, playoffs, luck, moves, draft, injuries, leaders };
+  return { standings, power, week, playoffs, luck, moves, draft, injuries, leaders, nomoves };
 }
 
 export const flip = (g: WeekGame): WeekGame => ({

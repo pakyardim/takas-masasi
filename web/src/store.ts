@@ -102,6 +102,8 @@ async function loadPhotos() {
     photos = {};                   // none downloaded yet, or a host's HTML "not found" page
   }
 }
+/** The address of a file in the data folder ("music/index.json"). */
+export const dataFile = (path: string) => `${dataUrl}/${path}`;
 /** A player's picture, or null when there is none. */
 export const photoUrl = (player: string | null | undefined): string | null => (player && photos[player] ? `${dataUrl}/players/${photos[player]}` : null);
 

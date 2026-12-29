@@ -5,12 +5,13 @@ import { gameScore, tableOrder, weekState, type HomeData } from "./homeData";
 import { loadLogos, loadLogoUrls, loadPhotos, type Logos } from "./share";
 import { catByKey, dayLong, fmt, num, pct, photoUrl, pname, rec, RES, scoreText, signed, store } from "./store";
 import type {
-  DraftPick, DraftReport, Edit, InjuryReport, LeadersReport, ManagerLeaders, MovesReport, PlayerProfile, PlayoffGame, PlayoffReport, Power, Standings, StandingsTeam, TeamProfile, Versus, WeekData, WhatIfResult,
+  Category, DraftPick, DraftReport, Edit, InjuryReport, LeadersReport, ManagerLeaders, MovesReport, PlayerProfile, PlayoffGame, PlayoffReport, Power, Standings, StandingsTeam, TeamProfile, Versus, WeekData, WhatIfResult,
 } from "./types";
 import { playerFacts, playerSub, PROFILE_NOTE, teamFacts, teamSub, type Fact, type FactSection } from "./profileFacts";
 import { recPct, type AllTime, type PlayoffHistory, type PlayoffWho } from "./engine/history";
 import type { WFinish, WPeer, WRank, WTrade, WrappedReport } from "./engine/wrapped";
 import { type FixtureReport, type FixtureRow, type RankMode } from "./engine/fixture";
+import type { NoMovesReport, NoMovesWeek } from "./engine/nomoves";
 import * as wt from "./wrapped/text";
 
 /** Draws a poster after loading the pictures of the players in it (cells with `photo`, a "ph:" header). */
@@ -354,6 +355,100 @@ export async function fixturePoster(r: FixtureReport, me: FixtureRow, mode: Rank
   }, await allLogos());
 }
 
+// ---------------------------------------------------------------- effect of the moves
+/** +2 / −1,5: signed, the half shown only when there is one (or `d` decimals) */
+export const half = (x: number, d?: number) => {
+  const digits = d ?? (Math.abs(x % 1) > 1e-9 ? 1 : 0);
+  const v = Number(x.toFixed(digits)) || 0;
+  return (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), digits);
+};
+/** green for categories the moves won, red for the ones they lost; stronger with the size */
+export const nmShade = (v: number, max: number) => {
+  if (Math.abs(v) < 1e-9) return undefined;
+  const a = (0.1 + 0.4 * Math.min(1, Math.abs(v) / Math.max(1, max))).toFixed(3);
+  return v > 0 ? `rgba(15, 138, 67, ${a})` : `rgba(194, 20, 58, ${a})`;
+};
+/** who takes a game on the week-start rosters, in words (the score is the left team's) */
+export const nmWinner = (g: { a: string; b: string; frozen: { result: string } }) =>
+  (g.frozen.result === "T" ? "berabere biterdi" : `${store.teamName[g.frozen.result === "W" ? g.a : g.b]} kazanırdı`);
+/** how far the moves moved a season total: "+312", or "+.004" for a percentage */
+export const nmStat = (c: Category, real: number | null, frozen: number | null) => {
+  if (real == null || frozen == null) return "–";
+  const d = real - frozen;
+  if (!c.ratio) return half(d, 0);
+  const t = Math.abs(d).toFixed(3).replace(/^0\./, ".");
+  return t === ".000" ? t : (d > 0 ? "+" : "−") + t;
+};
+
+export async function noMovesPoster(r: NoMovesReport, wk: NoMovesWeek) {
+  const cats = store.league.categories, me = store.league.my_team;
+  const net = (v: number, d?: number): PCell => ({ text: half(v, d), bold: true, color: tone(v, 0.001) });
+  const mine = (rows: { team: string }[]) => rows.map((t) => (t.team === me ? "#f1eaff" : undefined));
+  const sections: PSection[] = [];
+  const tiles: PTile[] = [];
+  if (r.done.length) {
+    const best = r.teams[0], worst = r.teams[r.teams.length - 1];
+    const order = [...r.teams].sort((a, b) => a.frozen.rank - b.frozen.rank || b.frozen.pct - a.frozen.pct);
+    const games = r.weeks.filter((w) => w.complete).flatMap((w) => w.games);
+    const maxCat = Math.max(1, ...r.teams.flatMap((t) => cats.map((c) => Math.abs(t.own.cats[c.key] ?? 0))));
+    tiles.push(
+      { k: "Hamleleri en çok yarayan", v: best.name, s: `${half(best.own.net)} kategori · ${best.adds} ekleme`, tone: "good" },
+      { k: worst.own.net < 0 ? "Hamleleri zarar veren" : "Hamleleri en az yarayan", v: worst.name, s: `${half(worst.own.net)} kategori · ${worst.adds} ekleme`, tone: worst.own.net < 0 ? "bad" : "plain" },
+      { k: "Hamlesiz ligin lideri", v: order[0].name, s: `${rec(order[0].frozen.record)} · gerçekte ${order[0].real.rank}.`, tone: "plain" },
+      { k: "Sonucu değişen maç", v: `${games.filter((g) => g.flipped).length} / ${games.length}`, s: "hamleler olmasa", tone: "plain" },
+    );
+    sections.push({
+      heading: "Hamleler kime yaradı?",
+      columns: [{ label: "Takım", w: 3.2, align: "l" }, { label: "Ekleme", w: 1 }, { label: "Gerçek rekor", w: 1.5 }, { label: "Hamleleri olmasa", w: 1.7 },
+        { label: "Kazanç", w: 1.1 }, { label: "Kazandırdığı", w: 1.4 }, { label: "Kaybettirdiği", w: 1.4 }, { label: "Çevirdiği hafta", w: 1.5 }, { label: "Herkese karşı", w: 1.5 }],
+      rows: r.teams.map((t) => [team(t.team), String(t.adds), rec(t.real.record), rec(t.own.record), net(t.own.net),
+        t.own.won ? { text: half(t.own.won), color: TONE.good } : null, t.own.lost ? { text: half(-t.own.lost), color: TONE.bad } : null,
+        t.own.weeks_won || t.own.weeks_lost ? { text: [t.own.weeks_won ? `+${t.own.weeks_won}` : "", t.own.weeks_lost ? `−${t.own.weeks_lost}` : ""].filter(Boolean).join(" / "), bold: true } : null,
+        { ...net(t.allplay, 2), sub: "kategori / hafta" }]),
+      rowBg: mine(r.teams),
+      note: "Her takımın yalnızca kendi hafta içi hamleleri geri alındı, rakipleri gerçekteki gibi · kazanç: gerçek kategori eksi hamlesiz kategori (beraberlik yarım) · herkese karşı: aynı hesap bütün lige karşı, rakip başına",
+    }, {
+      heading: "Hangi kategoride?",
+      columns: [{ label: "Takım", w: 3.2, align: "l" }, ...cats.map((c) => ({ label: c.label, w: 1, align: "c" as const })), { label: "Toplam", w: 1.1 }],
+      rows: r.teams.map((t) => [team(t.team),
+        ...cats.map((c): Cell => {
+          const v = t.own.cats[c.key] ?? 0, st = t.stat[c.key];
+          return { text: half(v), bold: true, sub: nmStat(c, st.real, st.frozen), bg: nmShade(v, maxCat) };
+        }),
+        net(t.own.net)]),
+      note: "Büyük sayı: hamlelerin o kategoride kazandırdığı (+) ya da kaybettirdiği (−) hafta · küçük sayı: hamlelerle sezon toplamındaki değişim",
+    }, {
+      heading: "Kimse hamle yapmasaydı puan durumu",
+      columns: [{ label: "#", w: 0.6, align: "c" }, { label: "Takım", w: 3.2, align: "l" }, { label: "Hamlesiz rekor", w: 1.7 }, { label: "Hafta", w: 1.2 },
+        { label: "Gerçek sıra", w: 1.3 }, { label: "Gerçek rekor", w: 1.6 }, { label: "Hafta", w: 1.2 }, { label: "Sıra farkı", w: 1.2 }, { label: "Kategori farkı", w: 1.5 }],
+      rows: order.map((t) => [{ pill: true, text: String(t.frozen.rank) }, team(t.team), { text: rec(t.frozen.record), bold: true }, rec(t.frozen.weeks),
+        `${t.real.rank}.`, rec(t.real.record), rec(t.real.weeks), trend(t.frozen.rank - t.real.rank),
+        net(t.real.record[0] + t.real.record[2] / 2 - t.frozen.record[0] - t.frozen.record[2] / 2)]),
+      rowBg: mine(order),
+      note: "Bütün takımların hamleleri birlikte geri alındı · sıra farkı: gerçek sıra hamlesiz sıraya göre kaç basamak yukarıda (▲) ya da aşağıda (▼)",
+    });
+  }
+  sections.push({
+    heading: `${wk.week}. hafta: gerçek ve hamlesiz skorlar${wk.complete ? "" : " (sürüyor)"}`,
+    columns: [{ label: "Takım", w: 3.4, align: "l" }, { label: "Kendi hamleleri", w: 1.4, align: "c" }, { label: "Gerçek", w: 1.2, align: "c" }, { label: "Hamlesiz", w: 1.2, align: "c" },
+      { label: "Kendi hamleleri", w: 1.4, align: "c" }, { label: "Takım", w: 3.4, align: "l" }, { label: "Sonuç", w: 2, align: "l" }],
+    rows: wk.games.map((g) => [
+      { ...(team(g.a) as PCell), bold: g.frozen.result === "W" }, wk.teams[g.a].own ? net(wk.teams[g.a].own!.net) : null,
+      { text: scoreText(g.real), color: TONE.muted }, { text: scoreText(g.frozen), bold: true },
+      wk.teams[g.b].own ? net(wk.teams[g.b].own!.net) : null, { ...(team(g.b) as PCell), bold: g.frozen.result === "L" },
+      g.flipped ? { text: "değişirdi", bold: true, sub: nmWinner(g) } : { text: scoreText(g.real) === scoreText(g.frozen) ? "aynı skor" : "değişmezdi", color: TONE.muted },
+    ]),
+    rowBg: wk.games.map((g) => (g.flipped ? TONE.flip : undefined)),
+    note: `${dayLong(wk.start)} – ${dayLong(wk.end)} · skorlar soldaki takımın gözünden · sarı satır: sonucu değişen maç · kendi hamleleri: o takımın hamlelerinin gerçek rakibe karşı kazandırdığı kategori`,
+  });
+  return draw({
+    title: "Hamle Etkisi", width: 1480,
+    subtitle: `${r.done.length} tamamlanmış hafta · herkes haftaya başladığı kadroyla oynasaydı`,
+    tiles, sections,
+    footer: "Kadro haftanın ilk maçı başlarken dondurulur; sonradan gelenlerin maçları çıkar, bırakılanların gerçek kutu skorları girer",
+  }, await allLogos());
+}
+
 // ---------------------------------------------------------------- everyone against everyone, all seasons
 /** green above an even record, red below; stronger the further from even */
 export const recShade = (p: number) => {
@@ -669,6 +764,8 @@ export async function wrappedPoster(r: WrappedReport) {
   const [W, L] = r.record;
 
   const items: string[] = [];
+  const won = wt.wonAwards(r);
+  if (won.length) items.push(`Ligin ödülleri: ${wt.listOf(won)}`);
   if (bg && bgp) items.push(`Yılın performansı: ${bgp.name}, ${wt.dayOf(bg.date, r.year)} · ${wt.lineText(bg.line, 5)}`);
   if (hb) items.push(`Kalbini kıran hafta: ${wt.score(hb.score)}, ${name(hb.opp)} karşısında (${hb.season}, ${hb.round})`
     + (r.closest ? ` · ${r.closest.label} farkı ${wt.gapText(r.closest)}` : ""));
@@ -834,6 +931,18 @@ export async function wrappedPoster(r: WrappedReport) {
     note: "Kategori: normal sezon kategori rekoru",
   });
 
+  if (r.awards.length) sections.push({
+    heading: "Ligin ödülleri",
+    columns: [{ label: "Ödül", w: 2.2, align: "l" }, { label: "Neye göre", w: 4.2, align: "l" }, { label: "Kazanan", w: 3.2, align: "l" }, { label: "", w: 1.6 }, { label: "Sen", w: 1.8 }],
+    rows: r.awards.map((a) => {
+      const w = wt.AWARDS[a.id], top = a.rows[0], at = a.rows.findIndex((x) => x.person === r.me.key), v = wt.awardValue(a.id, top);
+      return [{ text: w.title, bold: true }, w.what.replace(/\.$/, ""), opp(top.person), { text: v.v, bold: true, sub: v.u },
+        at < 0 ? null : at === 0 ? { text: "kazandın", bold: true } : { text: `${at + 1}.`, sub: wt.awardValue(a.id, a.rows[at]).v }];
+    }),
+    rowBg: r.awards.map((a) => (a.rows[0].person === r.me.key ? "#f1eaff" : undefined)),
+    note: "Bütün lig için aynı: yılın eşleşmelerinin en az üçte birini oynayan takımlar arasında",
+  });
+
   return draw({
     title: `${r.year} Paketlenmiş`, width: 1280, logo: "w:me",
     league: store.league.name.replace(/ · \d{4}-\d{2} sezonu$/, ""),
@@ -904,6 +1013,8 @@ export async function homePoster(h: HomeData) {
   if (hurt) hl.push(["Sakatlıklar", "En çok değer kaybeden", { ...(team(hurt.team) as PCell), sub: signed(-hurt.lost, 1) }]);
   const lucky = h.luck?.available ? h.luck.season[0] : undefined;
   if (lucky) hl.push(["Ya Olsaydı?", "Sezonun en şanslısı", { ...(team(lucky.team) as PCell), sub: signed(lucky.luck, 1) }]);
+  const mover = h.nomoves?.available && h.nomoves.done.length ? h.nomoves.teams[0] : undefined;
+  if (mover) hl.push(["Hamle Etkisi", "Hamleleri en çok yarayan", { ...(team(mover.team) as PCell), sub: `${half(mover.own.net)} kategori` }]);
   if (hl.length) sections.push({ heading: "Sayfalardan", columns: [{ label: "Sayfa", w: 2.2, align: "l" }, { label: "", w: 2.6, align: "l" }, { label: "", w: 4, align: "l" }], rows: hl });
 
   return draw({

@@ -3,7 +3,7 @@
 import type { WrappedReport } from "../engine/wrapped";
 import { circleLogo, fit, FONT, loadLogoUrls, loadPhotos, photoKey, rr, type Ctx } from "../share";
 import { num, store } from "../store";
-import { catWords, rec, score, signedNum } from "./text";
+import { catWords, rec, score, signedNum, wonAwards } from "./text";
 
 const W = 1080, H = 1920, M = 80;
 const LIME = "#c6ff3d", PINK = "#ff4fa3", INK = "#14002e", GLASS = "rgba(255,255,255,.12)";
@@ -81,8 +81,25 @@ export async function drawWrappedCard(r: WrappedReport): Promise<HTMLCanvasEleme
   text(ctx, fit(ctx, [r.me.manager, r.seasons.map((s) => s.season).join(" + ")].filter(Boolean).join(" · "), W - M - lx, 28, 600, 18), lx, y + 96, "#fff");
   ctx.globalAlpha = 1;
 
+  // ---- the league's awards this team won: pills under the team; what follows moves down and
+  // the five players get tighter rows, so the picture ends where it always does
+  const won = wonAwards(r), down = won.length ? 52 : 0, rowH = won.length ? 62 : 72;
+  if (won.length) {
+    const pad = 22, gap = 12;
+    let size = 26;
+    const width = () => { ctx.font = `900 ${size}px ${FONT}`; return won.reduce((a, t) => a + ctx.measureText(t).width + 2 * pad, 0) + gap * (won.length - 1); };
+    while (width() > inner && size > 14) size -= 1;
+    let x = M;
+    for (const t of won) {
+      const w = ctx.measureText(t).width + 2 * pad;
+      rr(ctx, x, 726, w, 44, 22, LIME);
+      text(ctx, t, x + pad, 726 + 22 + size * 0.35, INK);
+      x += w + gap;
+    }
+  }
+
   // ---- record
-  y = 760;
+  y = 760 + down;
   rr(ctx, M, y, inner, 240, 36, GLASS);
   label(ctx, "Yılın karnesi", M + 44, y + 60);
   text(ctx, fit(ctx, rec(r.record), 470, 150, 900, 80), M + 36, y + 205, "#fff");
@@ -95,7 +112,7 @@ export async function drawWrappedCard(r: WrappedReport): Promise<HTMLCanvasEleme
   ctx.globalAlpha = 1;
 
   // ---- MVP and the most used player
-  y = 1030;
+  y = 1030 + down;
   const half = (inner - 24) / 2;
   const box = (x: number, head: string, who: string | null, name: string, sub: string, accent: boolean) => {
     rr(ctx, x, y, half, 190, 32, accent ? LIME : GLASS);
@@ -113,23 +130,23 @@ export async function drawWrappedCard(r: WrappedReport): Promise<HTMLCanvasEleme
   box(M + half + 24, "En çok oynayan", r.most_used, used?.name ?? "–", used ? `${used.games} maç · ${num(Math.round(used.minutes))} dakika` : "", false);
 
   // ---- the top five: rank, name, games and points, value
-  y = 1290;
-  const top = top5;
+  y = 1290 + down;
+  const top = top5, k = rowH / 72;
   if (top.length) {
     label(ctx, "Yılın beşlisi", M, y);
     top.forEach((p, i) => {
-      const ry = y + 20 + i * 72;
-      ctx.font = `900 44px ${FONT}`;
-      text(ctx, String(i + 1), M, ry + 50, i === 0 ? LIME : "rgba(255,255,255,.6)");
+      const ry = y + 20 + i * rowH;
+      ctx.font = `900 ${Math.round(44 * k)}px ${FONT}`;
+      text(ctx, String(i + 1), M, ry + 50 * k, i === 0 ? LIME : "rgba(255,255,255,.6)");
       const face = logos[photoKey(p.key)], nx = M + (face ? 128 : 64);
-      if (face) circleLogo(ctx, face, M + 92, ry + 40, 28, i === 0 ? LIME : "rgba(255,255,255,.5)", 3);
-      text(ctx, fit(ctx, p.name, inner - (nx - M) - 170, 34, 800, 20), nx, ry + 36, "#fff");
-      ctx.font = `600 22px ${FONT}`;
+      if (face) circleLogo(ctx, face, M + 92, ry + 40 * k, 28 * k, i === 0 ? LIME : "rgba(255,255,255,.5)", 3);
+      text(ctx, fit(ctx, p.name, inner - (nx - M) - 170, Math.round(34 * k), 800, 20), nx, ry + 36 * k, "#fff");
+      ctx.font = `600 ${Math.round(22 * k)}px ${FONT}`;
       ctx.globalAlpha = 0.75;
-      text(ctx, `${p.games} maç · ${num(p.totals.PTS ?? 0)} sayı`, nx, ry + 64, "#fff");
+      text(ctx, `${p.games} maç · ${num(p.totals.PTS ?? 0)} sayı`, nx, ry + 64 * k, "#fff");
       ctx.globalAlpha = 1;
-      ctx.font = `900 32px ${FONT}`;
-      text(ctx, signedNum(p.value), W - M, ry + 48, i === 0 ? LIME : "#fff", "right");
+      ctx.font = `900 ${Math.round(32 * k)}px ${FONT}`;
+      text(ctx, signedNum(p.value), W - M, ry + 48 * k, i === 0 ? LIME : "#fff", "right");
     });
   }
 

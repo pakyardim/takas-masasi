@@ -1,5 +1,3 @@
-// "2026 Paketlenmiş": one team's calendar year, told as full-screen stories. Behind the WRAPPED
-// flag (flags.ts): app.tsx loads this file only when the flag is on.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { WrappedReport } from "../engine/wrapped";
 import { WRAPPED_YEAR } from "../flags";
@@ -9,6 +7,7 @@ import { store } from "../store";
 import { Empty, ErrorBox, PageHead, TeamOptions } from "../ui";
 import { drawWrappedCard } from "../wrapped/card";
 import { loadWrapped } from "../wrapped/load";
+import { loadMusic, music, planTracks, type Track } from "../wrapped/music";
 import { buildSlides } from "../wrapped/slides";
 import { Stories } from "../wrapped/Stories";
 import { coverage, yearIn } from "../wrapped/text";
@@ -25,6 +24,8 @@ export function Wrapped() {
   const [error, setError] = useState<string | null>(null);
   /** the story on screen, or null when the stories are closed */
   const [open, setOpen] = useState<number | null>(null);
+  const [songs, setSongs] = useState<Track[]>([]);
+  useEffect(() => { loadMusic().then(setSongs); }, []);
 
   useEffect(() => {
     let alive = true;
@@ -34,6 +35,10 @@ export function Wrapped() {
   }, [team]);
 
   const slides = useMemo(() => (r?.available ? buildSlides(r) : []), [r]);
+  // a story's own id comes first (a file for that story alone), "genel" last (any story)
+  const tracks = useMemo(() => planTracks(slides.map((s) => [s.id, ...(s.music ?? []), "genel"]), songs), [slides, songs]);
+  /** open the stories; the sound has to start inside this tap, or a phone keeps it silent */
+  const watch = (i: number) => { music.play(tracks[i] ?? null); setOpen(i); };
   const file = r ? `${Y}-paketlenmis-${r.me.name}` : "";
   return (
     <section>
@@ -57,16 +62,12 @@ export function Wrapped() {
               <div class="who">{r.me.name}{r.me.manager ? ` · ${r.me.manager}` : ""}</div>
               <div class="what">{r.matches.length} eşleşme · {r.seasons.map((s) => s.season).join(" + ")} · {slides.length} hikâye</div>
             </div>
-            <button class="wr-play" onClick={() => setOpen(0)}>▶ İzle</button>
+            <button class="wr-play" onClick={() => watch(0)}>▶ İzle</button>
           </div>
-          <h3>Hikâyeler</h3>
-          <ol class="wr-chapters">
-            {slides.map((s, i) => <li key={s.id}><button onClick={() => setOpen(i)}><span>{i + 1}</span>{s.label}</button></li>)}
-          </ol>
           <p class="muted small">{coverage(r)} Dokun ya da ok tuşlarıyla ilerle; basılı tut ya da boşluk tuşuyla durdur; aşağı kaydır ya da Esc ile kapat.</p>
         </>}
       {r?.available && open != null && (
-        <Stories slides={slides} start={open} title={TITLE} name={file}
+        <Stories slides={slides} tracks={tracks} start={open} title={TITLE} name={file}
           make={(k) => (k === "card" ? drawWrappedCard(r) : wrappedPoster(r))} onClose={() => setOpen(null)} />
       )}
     </section>

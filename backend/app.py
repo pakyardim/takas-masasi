@@ -13,8 +13,8 @@ import json
 import re
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -125,6 +125,24 @@ def photo_file(name: str):
     return FileResponse(path, headers={"Cache-Control": cache})
 
 
+MUSIC_TYPES = (".mp3", ".m4a", ".aac", ".ogg", ".wav")
+
+
+@app.get("/data/music/{name}")
+def music_file(name: str):
+    # background music of "Paketlenmiş" (data/music, put there by hand); index.json lists the files
+    folder = imported.DATA_FILE.parent / "music"
+    if name == "index.json":
+        files = sorted(f.name for f in folder.iterdir() if f.suffix.lower() in MUSIC_TYPES) if folder.is_dir() else []
+        return JSONResponse(files, headers={"Cache-Control": "no-cache"})
+    path = folder / name
+    if name == "credits.txt" and path.is_file():          # who made the music, shown on the page
+        return FileResponse(path, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-cache"})
+    if Path(name).name != name or path.suffix.lower() not in MUSIC_TYPES or not path.is_file():
+        raise HTTPException(404, "Müzik yok.")
+    return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+
 # ---------------------------------------------------------------- web UI (Vite build in web/dist)
 DIST = ROOT / "web" / "dist"
 NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>Takas Masası</title>
@@ -143,6 +161,19 @@ if (DIST / "assets").is_dir():
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return FileResponse(ROOT / "web" / "public" / "favicon.svg", media_type="image/svg+xml")
+
+
+# the files "Add to Home Screen" asks for (web/public; the built site has them at its root)
+HOME_SCREEN = {"manifest.webmanifest": "application/manifest+json", "apple-touch-icon.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png"}
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+@app.get("/icon-192.png", include_in_schema=False)
+@app.get("/icon-512.png", include_in_schema=False)
+def home_screen_file(request: Request):
+    name = request.url.path.lstrip("/")
+    return FileResponse(ROOT / "web" / "public" / name, media_type=HOME_SCREEN[name])
 
 
 # the site's pages live at /trade, /draft ... (web/src/pages.json; "wrapped" is a flagged page)

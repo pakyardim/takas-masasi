@@ -1,12 +1,15 @@
 // The stories of "Paketlenmiş", in order. Each one is built only when its numbers exist (no
-// bench games, no transfers... -> a story that says so, or none). Words come from text.ts.
+// bench games, no transfers... -> a story that says so, or none). Dates and numbers are worded in
+// text.ts, the teasing lines in banter.ts. `music`: the mood a story's numbers call for (music.ts).
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { WCat, WFinish, WMatch, WPeer, WPerson, WPlayer, WRank, WRival, WTrade, WrappedReport } from "../engine/wrapped";
 import { num, photoUrl } from "../store";
+import { banter, isFirst, isLast } from "./banter";
+import type { Mood } from "./music";
 import type { Slide } from "./Stories";
 import {
-  arrivalFrom, catValue, catWords, coverage, dayInOf, dayOf, gapText, lineParts, lineText, pctText, playerSub, rec, RESULT, score, signedNum, span, WEEKDAYS_ON, WEEKDAYS_SHORT, yearIn,
+  arrivalFrom, AWARDS, awardValue, catValue, catWords, coverage, dayInOf, dayOf, gapText, lineParts, lineText, listOf, pctText, playerSub, rec, score, signedNum, span, WEEKDAYS_ON, WEEKDAYS_SHORT, wonAwards, yearIn,
 } from "./text";
 
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -106,13 +109,21 @@ function Cats({ cats, d = 0 }: { cats: WCat[]; d?: number }) {
   );
 }
 
+/** How long the stories stay on screen: every story's own time (its `ms`) times this.
+ *  1 = as written below; raise it to slow them all down, lower it to speed them up. */
+const PACE = 1.25;
+
 export function buildSlides(r: WrappedReport): Slide[] {
   const player = (k: string | null | undefined): WPlayer | undefined => (k ? r.players.find((p) => p.key === k) : undefined);
   const who = (k: string | null | undefined) => (k ? r.persons[k] : undefined);
   const Y = r.year, inY = yearIn(Y);
   const slides: Slide[] = [];
-  const add = (s: Slide | null | false | undefined) => { if (s) slides.push(s); };
+  const add = (s: Slide | null | false | undefined) => { if (s) slides.push({ ...s, ms: Math.round(s.ms * PACE) }); };
   const two = r.seasons.length > 1;
+  const say = banter(r.me.key);
+  /** the league's awards this team won ("Yılın Bahtsızı" ...) */
+  const won = wonAwards(r);
+  const mood = (...m: (Mood | false | null | undefined)[]) => m.filter(Boolean) as Mood[];
   // ---- the other teams of the year
   const R = r.ranks, myKey = r.me.key;
   const peer = (k: string | undefined) => (k ? r.league.find((p) => p.person === k) : undefined);
@@ -138,16 +149,16 @@ export function buildSlides(r: WrappedReport): Slide[] {
 
   // ---- 1. hello
   add({
-    id: "intro", label: "Giriş", theme: "intro", ms: 6000,
+    id: "intro", label: "Giriş", theme: "intro", ms: 6500, music: mood("acilis"),
     view: () => <>
       <Deco />
       <div class="wr-body center">
         <In pop><Logo p={r.me} size="l" /></In>
-        <In d={0.3} class="wr-kicker">{r.me.manager ? `Selam ${r.me.manager}` : r.me.name}</In>
+        <In d={0.3} class="wr-kicker">{say.hello(r.me.manager, r.me.name)}</In>
         <In d={0.5} class="wr-mega accent">{Y}</In>
         <In d={0.7} class="wr-title">Paketlenmiş</In>
         <In d={1.1} class="wr-text">
-          {two ? "İki sezonun yarısı, tek bir yıl. " : ""}{r.matches.length} eşleşme, {r.active.players} oyuncu. Hazırsan başlıyoruz.
+          {say.intro(two, r.matches.length, r.active.players)}
         </In>
       </div>
       <In d={1.6} class="wr-foot">Dokun: ileri · Sol kenar: geri · Basılı tut: dur</In>
@@ -157,7 +168,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
   // ---- 2. the record
   const [W, L, T] = r.record;
   add({
-    id: "record", label: "Yılın karnesi", theme: "record", ms: 7500,
+    id: "record", label: "Yılın karnesi", theme: "record", ms: 8000, music: mood(W > L && "gaza", W < L && "huzun"),
     view: () => <>
       <Deco flip />
       <div class="wr-body">
@@ -172,8 +183,10 @@ export function buildSlides(r: WrappedReport): Slide[] {
           {r.matches.map((m, i) => <i key={i} class={`${m.result}${i && m.season !== r.matches[i - 1].season ? " gap" : ""}`} style={`--d:${0.9 + 0.035 * i}s`} />)}
         </In>
         <In d={1.1} class="wr-text">Kategori kategori: {r.cats[0]} kazandın, {r.cats[1]} kaybettin{r.cats[2] ? `, ${r.cats[2]} berabere` : ""}.</In>
-        {r.streak && <In d={1.5} class="wr-chip">En uzun serin: üst üste {r.streak.n} galibiyet ({span(r.matches[r.streak.from].start, r.matches[r.streak.to].end, Y)})</In>}
-        <In d={1.9} class="wr-text big">{W > L ? "Yılı artıda kapattın." : W < L ? "Rekor ekside. Ama hikâye burada bitmiyor." : "Ne artı ne eksi: tam ortada."}</In>
+        {r.streak ? <In d={1.5} class="wr-chip">En uzun serin: üst üste {r.streak.n} galibiyet ({span(r.matches[r.streak.from].start, r.matches[r.streak.to].end, Y)})</In>
+          : r.matches.length >= 4 && <In d={1.5} class="wr-chip">{say.noStreak}</In>}
+        {won.length > 0 && <In d={1.7} class="wr-chip won">{say.won(listOf(won))}</In>}
+        <In d={1.9} class="wr-text big">{say.record(W, L)}</In>
       </div>
     </>,
   });
@@ -184,11 +197,9 @@ export function buildSlides(r: WrappedReport): Slide[] {
   const myPer = (k: string) => (tot[k] ?? 0) / Math.max(1, r.matches.length);
   const NUMS: [string, string][] = [["REB", "ribaund"], ["AST", "asist"], ["3PTM", "üçlük"], ["ST", "top çalma"], ["BLK", "blok"]];
   const ptsRank = R.totals.PTS;
-  const ptsLine = !ptsRank ? null : ptsRank.rank === 1
-    ? (ptsRank.tied ? "Eşleşme başına sayıda ligin zirvesini paylaşıyorsun." : `Eşleşme başına sayıda ligin zirvesindesin: ${ptsRank.of} takımın hepsinden fazla.`)
-    : `Eşleşme başına sayıda ligde ${ptsRank.rank}. sıradasın: ${ptsRank.of} takımdan ${ptsRank.ahead} tanesini geride bıraktın.`;
+  const ptsLine = ptsRank ? say.points(ptsRank) : null;
   add({
-    id: "numbers", label: "Büyük sayılar", theme: "numbers", ms: 10000,
+    id: "numbers", label: "Büyük sayılar", theme: "numbers", ms: 10000, music: mood(isFirst(ptsRank) && "gaza", isLast(ptsRank) && "komik"),
     view: () => <>
       <Deco />
       <div class="wr-body dense">
@@ -220,14 +231,14 @@ export function buildSlides(r: WrappedReport): Slide[] {
   if (used && r.active.games) {
     const every = Math.max(2, Math.round(r.active.games / used.games));
     const usedVs = versus(R.most_used, (o) => o.most_used && { name: o.most_used.name, num: `${o.most_used.games} maç` },
-      "en çok oynattığı oyuncular", "Ligde hiçbir takım bir oyuncusunu bu kadar çok oynatmadı.");
+      "en çok oynattığı oyuncular", say.usedFirst);
     add({
-      id: "used", label: "En çok güvendiğin oyuncu", theme: "used", ms: 8000,
+      id: "used", label: "En çok güvendiğin oyuncu", theme: "used", ms: 8500, music: mood("gaza"),
       view: () => <>
         <Deco flip />
         <div class="wr-body">
           <In class="wr-kicker">En çok güvendiğin oyuncu</In>
-          <In d={0.2} class="wr-text">Kadro değişti, haftalar geçti. Bir isim hep oradaydı:</In>
+          <In d={0.2} class="wr-text">{say.usedLead}</In>
           {photoUrl(used.key) && <In d={0.4} pop><Photo p={used.key} /></In>}
           <In d={0.6} pop class="wr-name">{used.name}</In>
           <In d={0.75} class="wr-sub">{playerSub(used)}</In>
@@ -236,7 +247,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
             <Stat v={Math.round(used.minutes)} u="dakika" delay={1100} />
             <Stat v={used.days} u="gün kadronda" delay={1200} />
           </In>
-          <In d={1.6} class="wr-text">Aktif kadronda oynanan her {every} maçtan biri onundu.</In>
+          <In d={1.6} class="wr-text">{say.usedEvery(every)}</In>
           {tradeIn(used.key) && <In d={1.8} class="wr-text small">{tradeIn(used.key)}</In>}
           {usedVs && <In d={2.1} class="wr-chip">{usedVs}</In>}
         </div>
@@ -249,12 +260,12 @@ export function buildSlides(r: WrappedReport): Slide[] {
   if (mvp) {
     const share = r.active.pts ? (mvp.totals.PTS ?? 0) / r.active.pts : 0;
     add({
-      id: "mvp", label: "MVP", theme: "mvp", ms: 8500,
+      id: "mvp", label: "MVP", theme: "mvp", ms: 9000, music: mood("gaza"),
       view: () => <>
         <Deco />
         <div class="wr-body">
           <In class="wr-kicker">Senin {Y} MVP'n</In>
-          <In d={0.2} class="wr-text">{mvp.key === used?.key ? "Hem en çok oynayan, hem en çok katkı veren. Tek kişilik orkestra:" : "Katkıda zirve ise başka bir isme ait:"}</In>
+          <In d={0.2} class="wr-text">{say.mvpLead(mvp.key === used?.key)}</In>
           {photoUrl(mvp.key) && <In d={0.4} pop><Photo p={mvp.key} /></In>}
           <In d={0.6} pop class="wr-name accent">{mvp.name}</In>
           <In d={0.75} class="wr-sub">{playerSub(mvp)} · {mvp.games} maç</In>
@@ -266,7 +277,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
             <Stat v={mvp.totals.ST ?? 0} u="top çalma" delay={1400} />
             <Stat v={mvp.totals.BLK ?? 0} u="blok" delay={1500} />
           </In>
-          <In d={1.8} class="wr-share"><Ring share={share} /><span>Aktif kadronun attığı sayıların bu kadarı onun.</span></In>
+          <In d={1.8} class="wr-share"><Ring share={share} /><span>{say.mvpShare(share)}</span></In>
           {tradeIn(mvp.key) && <In d={2.0} class="wr-chip">{tradeIn(mvp.key)}</In>}
         </div>
         <In d={2.2} class="wr-foot">Katkı: aktif kadrodayken ürettiği değer (yedek seviyesinin üstündeki z-skor toplamı).</In>
@@ -283,14 +294,12 @@ export function buildSlides(r: WrappedReport): Slide[] {
     const placeOf = (p: WPeer) => 1 + all.filter((q) => q.mvp!.value > p.mvp!.value + 1e-9).length;
     const mostGames = all.every((p) => p.person === myKey || p.mvp!.games < myMvp.games);
     const them = `${mro.mvp.name} (${teamOf(mro.person)})`;
-    const head = mr.rank === 1 ? (mr.tied ? "Ligin en iyi MVP'si unvanı paylaşılıyor." : "Ligin en iyi MVP'si senin.") : `Ligin ${mr.of} MVP'si arasında seninki ${mr.rank}. sırada.`;
-    const detail = (mr.rank === 1 && !mr.tied ? `İkinci sıradaki ${them} ${num(mr.gap, 1)} geride.`
-      : mr.rank === 1 ? `${them} ile aynı değerde.`
-      : `Zirvede ${them}: seninkinden ${num(-mr.gap, 1)} fazla.`)
+    const head = say.mvpsHead(mr);
+    const detail = say.mvpsDetail(mr, them, num(Math.abs(mr.gap), 1))
       + (mostGames ? ` ${mr.rank === 1 ? "Üstelik" : "Ama"} en çok maça çıkan MVP seninki: ${myMvp.games} maç.` : "");
     const anyPartial = shown.some(partial);
     add({
-      id: "mvps", label: "Ligin MVP'leri", theme: "mvps", ms: 11000,
+      id: "mvps", label: "Ligin MVP'leri", theme: "mvps", ms: 11000, music: mood(isLast(mr) ? "komik" : "gaza"),
       view: () => <>
         <Deco flip />
         <div class="wr-body dense">
@@ -323,11 +332,9 @@ export function buildSlides(r: WrappedReport): Slide[] {
   if (top.length >= 3) {
     const max = Math.max(...top.map((p) => p.value), 1e-9);
     const t5 = R.top5, t5o = peer(t5?.other), t5v = top.reduce((a, p) => a + p.value, 0);
-    const topVs = t5 && t5o && (t5.rank === 1 && !t5.tied
-      ? `Bu beşin toplam değeri ${signedNum(t5v)}: ligin en güçlü beşlisi. En yakını ${teamOf(t5o.person)}: ${signedNum(t5o.top5)}.`
-      : `Bu beşin toplam değeri ${signedNum(t5v)}: ${t5.of} takım arasında ${t5.rank}. sırada. Zirvede ${teamOf(t5o.person)}: ${signedNum(t5o.top5)}.`);
+    const topVs = t5 && t5o && say.top5(t5, signedNum(t5v), teamOf(t5o.person), signedNum(t5o.top5));
     add({
-      id: "top", label: "Yılın beşlisi", theme: "top", ms: 9000,
+      id: "top", label: "Yılın beşlisi", theme: "top", ms: 9500, music: mood(isLast(t5) ? "komik" : "gaza"),
       view: () => <>
         <Deco flip />
         <div class="wr-body">
@@ -357,21 +364,21 @@ export function buildSlides(r: WrappedReport): Slide[] {
     const m = bg.match != null ? r.matches[bg.match] : null;
     const rest = lineParts(bg.line).slice(1);
     const gameVs = versus(R.best_game, (o) => o.best_game && { name: o.best_game.name, num: lineText(o.best_game.line, 3) },
-      "en iyi maçları", "Ligde yılın en iyi tek maçı da bu.");
+      "en iyi maçları", say.gameFirst);
     add({
-      id: "game", label: "Yılın performansı", theme: "game", ms: 8000,
+      id: "game", label: "Yılın performansı", theme: "game", ms: 9000, music: mood("gaza"),
       view: () => <>
         <Deco />
         <div class="wr-body">
           <In class="wr-kicker">Yılın performansı</In>
-          <In d={0.2} class="wr-text wr-with-photo"><Photo p={bgp.key} size="s" /><span>{dayInOf(bg.date, Y)} {bgp.name} sahneyi aldı:</span></In>
+          <In d={0.2} class="wr-text wr-with-photo"><Photo p={bgp.key} size="s" /><span>{say.gameLead(dayInOf(bg.date, Y), bgp.name)}</span></In>
           <In d={0.5} class="wr-mega accent"><Num v={bg.line.PTS ?? 0} delay={500} /></In>
           <In d={0.6} class="wr-title">sayı</In>
           <In d={0.9} class="wr-stats">
             {rest.map((p, i) => <Stat key={p.u} v={p.v} u={p.u} delay={900 + 100 * i} />)}
             {bg.line.FGA ? <div class="wr-stat"><b>{bg.line.FGM ?? 0}/{bg.line.FGA}</b><span>şut</span></div> : null}
           </In>
-          {m && <In d={1.6} class="wr-text">O hafta: {who(m.opp)?.name} karşısında {score(m.score)} {RESULT[m.result]}.</In>}
+          {m && <In d={1.6} class="wr-text">{say.gameWeek(teamOf(m.opp), score(m.score), m.result)}</In>}
           {tradeIn(bgp.key) && <In d={1.8} class="wr-text small">{bgp.name} {tradeIn(bgp.key)}</In>}
           {gameVs && <In d={2.1} class="wr-chip">{gameVs}</In>}
         </div>
@@ -384,22 +391,18 @@ export function buildSlides(r: WrappedReport): Slide[] {
   const bench = r.bench, bbp = player(bench.best?.player), most = bench.most ? player(bench.most.player) : undefined;
   // fewer points left on the bench is the better end, so this one counts from the bottom
   const bp = R.bench_pts, bpo = peer(bp?.other);
-  const benchVs = bp && bpo && (bp.behind === 0 && !bp.tied
-    ? `Ligde kulübede en çok sayı bırakan takım sensin. İkinci ${teamOf(bpo.person)}: ${num(bpo.bench_pts)} sayı.`
-    : bp.ahead === 0 && !bp.tied
-      ? `Ligde kulübede en az sayı bırakan takım sensin. En çok ${teamOf(bpo.person)} bıraktı: ${num(bpo.bench_pts)} sayı.`
-      : `Kulübede en az sayı bırakan ${bp.ahead + 1}. takım sensin (${bp.of} takım). En çok ${teamOf(bpo.person)} bıraktı: ${num(bpo.bench_pts)} sayı.`);
+  const benchVs = bp && bpo && say.benchRank(bp, teamOf(bpo.person), num(bpo.bench_pts));
   add({
-    id: "bench", label: "Yedek kulübesi", theme: "bench", ms: 8500,
+    id: "bench", label: "Yedek kulübesi", theme: "bench", ms: 9500, music: mood(bench.games > 0 && "komik"),
     view: () => <>
       <Deco flip />
       <div class="wr-body">
         <In class="wr-kicker">Yedek kulübesi</In>
         {!bench.games ? <>
           <In d={0.3} class="wr-mega accent">0</In>
-          <In d={0.6} class="wr-text big">Yedekteyken oynanan tek bir maç bile yok. Kadroyu her gün tam kurdun.</In>
+          <In d={0.6} class="wr-text big">{say.benchNone}</In>
         </> : <>
-          <In d={0.2} class="wr-text">Herkes aynı anda oynayamaz.</In>
+          <In d={0.2} class="wr-text">{say.benchLead}</In>
           <In d={0.5} class="wr-mega accent"><Num v={bench.pts} delay={500} /></In>
           <In d={0.6} class="wr-title">sayı kulübede kaldı.</In>
           <In d={1.0} class="wr-text">
@@ -407,8 +410,8 @@ export function buildSlides(r: WrappedReport): Slide[] {
               ? `Aktif kadronun attığı ${num(r.active.pts)} sayının yanında devede kulak.`
               : `Aktif kadronun attığı sayıların ${pctText(bench.pts / Math.max(1, r.active.pts))} kadarı.`}
           </In>
-          {bench.best && bbp && <In d={1.6} class="wr-chip">En acısı: {dayInOf(bench.best.date, Y)} {bbp.name} yedekteyken {lineText(bench.best.line, 3)} yaptı.</In>}
-          {most && bench.most!.games >= 3 && <In d={2.1} class="wr-text">Kulübenin müdavimi: {most.name}, {bench.most!.games} maçını yedekte geçirdi.</In>}
+          {bench.best && bbp && <In d={1.6} class="wr-chip">{say.benchBest(dayInOf(bench.best.date, Y), bbp.name, lineText(bench.best.line, 3))}</In>}
+          {most && bench.most!.games >= 3 && <In d={2.1} class="wr-text">{say.benchMost(most.name, bench.most!.games)}</In>}
           {benchVs && <In d={2.5} class="wr-text">{benchVs}</In>}
           {bp && <In d={2.7} class="wr-strip-row"><Strip values={r.league.filter((p) => p.mvp).map((p) => p.bench_pts)} mine={bench.pts} d={2.8} ends={["kulübede en az sayı", "en çok"]} /></In>}
         </>}
@@ -425,19 +428,19 @@ export function buildSlides(r: WrappedReport): Slide[] {
     mv.weekday && mv.weekday.of > 2 && `En çok ${WEEKDAYS_ON[mv.weekday.day]} hamle yaptın: ${mv.weekday.of} hamlenin ${mv.weekday.moves} tanesi.`,
   ].filter(Boolean).join(" ");
   const movesVs = versus(R.best_arrival, (o) => o.best_arrival && { name: o.best_arrival.name, num: `${signedNum(o.best_arrival.value)} değer` },
-    "en iyi transferleri", "Ligin en iyi transferi de bu.");
+    "en iyi transferleri", say.arrivalFirst);
   add({
-    id: "moves", label: "Yılın transferi", theme: "moves", ms: 9500,
+    id: "moves", label: "Yılın transferi", theme: "moves", ms: 10000, music: mood(isFirst(R.best_arrival) && "gaza"),
     view: () => <>
       <Deco />
       <div class="wr-body">
         <In class="wr-kicker">Yılın transferi</In>
         {!mv.adds && !mv.trades ? <>
           <In d={0.3} class="wr-mega accent">0</In>
-          <In d={0.6} class="wr-text big">{inY} kadroya hiç dokunmadın. Sadakat ödülü senin.</In>
+          <In d={0.6} class="wr-text big">{say.movesNone(inY)}</In>
         </> : <>
           <In d={0.2} class="wr-text">{inY} {mv.adds} oyuncu ekledin, {mv.drops} oyuncu bıraktın{mv.trades ? `, ${mv.trades} takas yaptın` : ""}.</In>
-          {mv.rank && <In d={0.5} class="wr-chip">{mv.rank === 1 ? "Ligin en hareketli menajeri sendin." : `Eklemede ligde ${mv.rank}. sıradasın (${mv.of} menajer).`}</In>}
+          {mv.rank && <In d={0.5} class="wr-chip">{say.movesRank(mv.rank, mv.of)}</In>}
           {busy && <In d={0.7} class="wr-text small">{busy}</In>}
           {mv.weekday && mv.weekday.of > 2 && <In d={0.8} class="wr-week" aria-hidden="true">
             {mv.weekday.all.map((n, i) => (
@@ -447,7 +450,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
             ))}
           </In>}
           {mv.best && arrived ? <>
-            <In d={0.9} class="wr-text">Gelenler içinde en çok katkı veren:</In>
+            <In d={0.9} class="wr-text">{say.arrivalLead(mv.best.value)}</In>
             <In d={1.2} pop class="wr-name accent wr-with-photo"><Photo p={arrived.key} size="s" /><span>{arrived.name}</span></In>
             <In d={1.4} class="wr-sub">{dayOf(mv.best.date, Y)}: {arrivalFrom(mv.best)} geldi</In>
             <In d={1.6} class="wr-stats three">
@@ -456,7 +459,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
               <div class="wr-stat"><b>{signedNum(mv.best.value)}</b><span>değer</span></div>
             </In>
             {movesVs && <In d={2.1} class="wr-chip">{movesVs}</In>}
-          </> : <In d={0.9} class="wr-text">Gelenler bu yıl aktif kadroda sahaya çıkmadı.</In>}
+          </> : <In d={0.9} class="wr-text">{say.arrivalNone}</In>}
         </>}
       </div>
     </>,
@@ -473,14 +476,15 @@ export function buildSlides(r: WrappedReport): Slide[] {
     const diff = mySide && others.length === 1 ? mySide.value - others[0].value : null;
     const spread = (t: WTrade) => Math.max(...t.sides.map((x) => x.value)) - Math.min(...t.sides.map((x) => x.value));
     add({
-      id: "trade", label: myT ? "Yılın takası" : "Ligin yılın takası", theme: "trade", ms: 10000,
+      id: "trade", label: myT ? "Yılın takası" : "Ligin yılın takası", theme: "trade", ms: 10500,
+      music: mood(diff != null && diff > 0.05 && "gaza", diff != null && diff < -0.05 && "komik"),
       view: () => <>
         <Deco flip />
         <div class="wr-body dense">
           <In class="wr-kicker">{myT ? "Yılın takası" : "Ligin yılın takası"}</In>
           <In d={0.2} class="wr-text">{myT
             ? `${dayInOf(myT.date, Y)} ${partners} ile takas yaptın.${mineN > 1 ? ` Yılın ${mineN} takasından, iki taraf arasındaki farkın en büyük olduğu bu.` : ""}`
-            : `${inY} takas yapmadın. Ligde iki taraf arasındaki farkın en büyük olduğu takas ${dayOf(shownT.date, Y)} tarihliydi:`}</In>
+            : say.noTrade(inY, dayOf(shownT.date, Y))}</In>
           <div class="wr-trade">
             {sides.map((x, i) => (
               <In d={0.5 + 0.3 * i} key={x.person} class={`wr-tside${x.person === myKey ? " me" : ""}`}>
@@ -492,8 +496,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
               </In>
             ))}
           </div>
-          {diff != null && <In d={1.4} class="wr-chip">{Math.abs(diff) < 0.05 ? "Şimdiye kadar iki taraf da aynı değeri aldı."
-            : diff > 0 ? `Şimdiye kadar fark senin lehine: ${num(diff, 1)} değer.` : `Şimdiye kadar fark ${partners} lehine: ${num(-diff, 1)} değer.`}</In>}
+          {diff != null && <In d={1.4} class="wr-chip">{say.tradeGap(diff, partners, num(Math.abs(diff), 1))}</In>}
           {myT && lgT && lgT !== myT && <In d={1.7} class="wr-text small">Ligin yılın takası: {lgT.sides.map((x) => teamOf(x.person)).join(" – ")}, {dayOf(lgT.date, Y)}. Taraflar arasındaki fark {num(spread(lgT), 1)} değer.</In>}
         </div>
         <In d={2} class="wr-foot">Değer: oyuncunun takastan sonra yeni takımının aktif kadrosunda, takımdan ayrılana kadar ürettiği değer.</In>
@@ -512,7 +515,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
         <div class="wr-body">
           <In class="wr-kicker">Kategori kimliğin</In>
           <In d={0.3} pop class="wr-name accent">{bw.title}</In>
-          <In d={0.6} class="wr-text">{bw.name}: {best.rec[0]} galibiyet, {best.rec[1]} mağlubiyet. Yılın en güvenilir kategorisi.</In>
+          <In d={0.6} class="wr-text">{say.catBest(bw.name, best.rec[0], best.rec[1])}</In>
           <div class="wr-bars-list">
             {r.categories.map((c, i) => (
               <In d={0.9 + 0.08 * i} key={c.key} class={`wr-cbar${i === 0 ? " best" : i === r.categories.length - 1 ? " worst" : ""}`}>
@@ -522,7 +525,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
               </In>
             ))}
           </div>
-          <In d={1.9} class="wr-text">Seni en çok uğraştıran: {ww.name.toLocaleLowerCase("tr")} ({rec(worst.rec)}).</In>
+          <In d={1.9} class="wr-text">{say.catWorst(ww.name.toLocaleLowerCase("tr"), rec(worst.rec))}</In>
         </div>
       </>,
     });
@@ -532,7 +535,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
   const bigW = r.biggest_win != null ? r.matches[r.biggest_win] : null;
   if (bigW) {
     add({
-      id: "win", label: "En fark attığın maç", theme: "win", ms: 9500,
+      id: "win", label: "En fark attığın maç", theme: "win", ms: 9500, music: mood("gaza"),
       view: () => <>
         <Deco />
         <div class="wr-body">
@@ -540,7 +543,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
           <In d={0.3} pop class="wr-mega">{score(bigW.score)}</In>
           <In d={0.6}><Team p={who(bigW.opp)} sub={where(bigW)} /></In>
           <Cats cats={bigW.cats} d={0.9} />
-          <In d={1.8} class="wr-text">{r.same_margin > 1 ? `Bu skoru yıl içinde ${r.same_margin} kez yaptın; en ezicisi buydu.` : "Yılın en net galibiyeti."}</In>
+          <In d={1.8} class="wr-text">{say.bigWin(teamOf(bigW.opp), bigW.score.L, bigW.score.T, r.same_margin)}</In>
         </div>
       </>,
     });
@@ -549,22 +552,22 @@ export function buildSlides(r: WrappedReport): Slide[] {
   // ---- 12. the heartbreak
   const hb = r.heartbreak != null ? r.matches[r.heartbreak] : null, close = r.closest;
   add({
-    id: "heart", label: "Kalbini kıran hafta", theme: "heart", ms: 9000,
+    id: "heart", label: "Kalbini kıran hafta", theme: "heart", ms: 9500, music: mood(hb ? "huzun" : "gaza"),
     view: () => <>
       <Deco flip />
       <div class="wr-body">
         <In class="wr-kicker">Kalbini kıran hafta</In>
         {!hb ? <>
           <In d={0.3} class="wr-mega">Yok.</In>
-          <In d={0.6} class="wr-text big">{inY} tek bir eşleşme bile kaybetmedin.</In>
+          <In d={0.6} class="wr-text big">{say.noLoss(inY)}</In>
         </> : <>
           <In d={0.3} pop class="wr-mega">{score(hb.score)}</In>
           <In d={0.6}><Team p={who(hb.opp)} sub={where(hb)} /></In>
-          <In d={1.0} class="wr-text big">{hb.score.L - hb.score.W === 1 ? "Tek bir kategori. Hepsi bu." : "Yılın en yakın mağlubiyeti."}{hb.kind !== "regular" ? " Üstelik bir playoff maçıydı." : ""}</In>
+          <In d={1.0} class="wr-text big">{say.heart(hb.score.L - hb.score.W === 1, hb.kind !== "regular")}</In>
           {close && <In d={1.5} class="wr-close">
             <span>{catWords(close.key, close.label).name}</span>
             <b>{catValue(close.key, close.mine)} <i>–</i> {catValue(close.key, close.theirs)}</b>
-            <span>Fark: yalnızca {gapText(close)}{close.key === "TO" ? " fazla" : ""}.</span>
+            <span>{say.heartGap(gapText(close) + (close.key === "TO" ? " fazla" : ""), teamOf(hb.opp))}</span>
           </In>}
         </>}
       </div>
@@ -576,12 +579,12 @@ export function buildSlides(r: WrappedReport): Slide[] {
     <In d={d} class={`wr-rival ${kind}`}>
       <div class="wr-kicker">{kind === "nemesis" ? "Baş belan" : "Favori rakibin"}</div>
       <Team p={who(x.opp)} />
-      <p>{x.games > 1 ? `${x.games} kez karşılaştınız: ` : "Tek karşılaşma: "}{x.rec[0]} galibiyet, {x.rec[1]} mağlubiyet{x.rec[2] ? `, ${x.rec[2]} beraberlik` : ""}. Kategoride {rec(x.cats)}.</p>
+      <p>{x.games > 1 ? `${x.games} kez karşılaştınız: ` : "Tek karşılaşma: "}{x.rec[0]} galibiyet, {x.rec[1]} mağlubiyet{x.rec[2] ? `, ${x.rec[2]} beraberlik` : ""}. Kategoride {rec(x.cats)}.{say.rival(x, kind)}</p>
     </In>
   );
   if (r.nemesis || r.favorite) {
     add({
-      id: "rivals", label: "Baş belan ve favori rakibin", theme: "rivals", ms: 9500,
+      id: "rivals", label: "Baş belan ve favori rakibin", theme: "rivals", ms: 10000, music: mood("gerilim"),
       view: () => <>
         <div class="wr-body split">
           {r.nemesis && rival(r.nemesis, "nemesis", 0.2)}
@@ -594,12 +597,13 @@ export function buildSlides(r: WrappedReport): Slide[] {
   // ---- 14. how the seasons ended
   if (r.finishes.length) {
     add({
-      id: "seasons", label: "Sezon sonuçları", theme: "seasons", ms: 9500,
+      id: "seasons", label: "Sezon sonuçları", theme: "seasons", ms: 10500,
+      music: mood(r.finishes.some((f) => f.champion) && "zafer", r.finishes.some((f) => f.champion) && "gaza", r.finishes.every((f) => f.place != null && f.n > 1 && f.place === f.n) && "huzun"),
       view: () => <>
         <Deco flip />
         <div class="wr-body">
           <In class="wr-kicker">{two ? "İki sezon, tek yıl" : "Sezon"}</In>
-          {r.finishes.map((f, i) => <Finish f={f} d={0.3 + 0.9 * i} key={f.season} who={who} />)}
+          {r.finishes.map((f, i) => <Finish f={f} d={0.3 + 0.9 * i} key={f.season} who={who} line={say.finish(f)} />)}
         </div>
       </>,
     });
@@ -609,24 +613,75 @@ export function buildSlides(r: WrappedReport): Slide[] {
   const lk = r.luck;
   if (lk) {
     add({
-      id: "luck", label: "Fikstür şansı", theme: "luck", ms: 8500,
+      id: "luck", label: "Fikstür şansı", theme: "luck", ms: 9500, music: mood(lk.value > 0.25 && "komik", lk.value < -0.25 && "huzun"),
       view: () => <>
         <Deco />
         <div class="wr-body">
           <In class="wr-kicker">Fikstür şansı</In>
           <In d={0.3} pop class="wr-mega">{signedNum(lk.value)}</In>
           <In d={0.4} class="wr-title">galibiyet</In>
-          <In d={0.9} class="wr-text big">{lk.value > 0.25 ? "Kura senden yanaydı: her hafta herkesle oynasaydın daha az galibiyetin olurdu."
-            : lk.value < -0.25 ? "Kura sana küstü: her hafta herkesle oynasaydın daha çok galibiyetin olurdu."
-            : "Ne şanslı ne şanssız: tam hak ettiğin kadar."}</In>
-          {lk.sweeps > 0 && <In d={1.5} class="wr-chip">{lk.sweeps} haftada ligdeki herkesi yenecek bir takım çıkardın.</In>}
+          <In d={0.9} class="wr-text big">{say.luck(lk.value)}</In>
+          {lk.sweeps > 0 && <In d={1.5} class="wr-chip">{say.sweeps(lk.sweeps)}</In>}
         </div>
         <In d={2} class="wr-foot">Şans: gerçek sonuç eksi o hafta yenebileceğin takımların oranı; yılın {lk.weeks} normal sezon haftası.</In>
       </>,
     });
   }
 
-  // ---- 16. the summary, to share
+  // ---- 16. the league's awards: one story each, the same for every team of the league
+  if (r.awards.length) {
+    add({
+      id: "awards", label: "Ödül töreni", theme: "rivals", ms: 6500, music: mood("gerilim"),
+      view: () => <>
+        <Deco />
+        <div class="wr-body center">
+          <In class="wr-kicker">Ödül töreni</In>
+          <In d={0.3} pop class="wr-mega accent">{r.awards.length}</In>
+          <In d={0.5} class="wr-title">ödül</In>
+          <In d={0.9} class="wr-text">{say.awardsIntro(r.awards.length)}</In>
+          <In d={1.4} class="wr-awards-list">{r.awards.map((a) => <span key={a.id}>{AWARDS[a.id].title}</span>)}</In>
+        </div>
+      </>,
+    });
+  }
+  const THEMES = ["bench", "win", "heart", "luck", "trade", "used", "mvp", "moves", "cats", "numbers"];
+  r.awards.forEach((a, k) => {
+    const w = AWARDS[a.id], top = a.rows[0], winner = who(top.person), mine = top.person === myKey;
+    const at = a.rows.findIndex((x) => x.person === myKey), val = awardValue(a.id, top);
+    // the first three, and this team when it is further down
+    const shown = a.rows.map((x, i) => ({ x, i })).filter(({ i }) => i < 3 || i === at);
+    const loser = a.id === "kazikci" ? a.rows[a.rows.length - 1] : null;
+    add({
+      id: `award-${a.id}`, label: w.title, theme: THEMES[k % THEMES.length], ms: 10000,
+      music: mood(mine && !w.roast && "zafer", w.roast ? "komik" : "gaza"),
+      view: () => <>
+        <Deco flip={k % 2 === 1} />
+        <div class="wr-body dense">
+          <In class="wr-kicker">Ödül töreni · {k + 1}/{r.awards.length}</In>
+          <In d={0.2} pop class="wr-name accent">{w.title}</In>
+          <In d={0.4} class="wr-text small">{w.what}</In>
+          <In d={0.8} pop><Team p={winner} /></In>
+          <In d={1.1} class="wr-award-num"><b>{val.v}</b><span>{val.u}<i>{val.n}</i></span></In>
+          <In d={1.5} class="wr-text mid">{say.award(a.id, mine, winner?.name ?? "?")}</In>
+          {top.cat && <In d={1.9} class="wr-chip">Örnek: {top.cat.label} {catValue(top.cat.key, top.cat.mine)} – {catValue(top.cat.key, top.cat.theirs)} ({teamOf(top.cat.opp)}, {top.cat.season} · {top.cat.round})</In>}
+          {loser && loser.value < -0.05 && <In d={1.9} class="wr-chip">{say.kazikYiyen(teamOf(loser.person), awardValue(a.id, loser).v, loser.person === myKey)}</In>}
+          <div class="wr-league">
+            {shown.map(({ x, i }, j) => (
+              <In d={2.2 + 0.08 * j} key={x.person} class={`wr-lrow${x.person === myKey ? " me" : ""}`}>
+                <span class="rank">{i + 1}</span>
+                <span class="who"><Logo p={who(x.person)} size="s" /><span><b>{teamOf(x.person)}</b><i><span>{who(x.person)?.manager}</span></i></span></span>
+                <span class="val">{awardValue(a.id, x).v}</span>
+                <span class="diff">{x.person === myKey ? "sen" : ""}</span>
+              </In>
+            ))}
+          </div>
+          {!mine && at > 0 && <In d={2.6} class="wr-text small">{say.awardYou(w.roast, at + 1, a.rows.length, awardValue(a.id, a.rows[at]).v)}</In>}
+        </div>
+      </>,
+    });
+  });
+
+  // ---- 17. the summary, to share
   const tiles: [string, string][] = [
     ["Rekor", rec(r.record)],
     ["MVP", mvp?.name ?? "–"],
@@ -636,7 +691,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
     mv.best && arrived ? ["Yılın transferi", arrived.name] : ["Fikstür şansı", lk ? signedNum(lk.value) : "–"],
   ];
   add({
-    id: "end", label: "Özet", theme: "end", ms: 12000,
+    id: "end", label: "Özet", theme: "end", ms: 12000, music: mood("kapanis"),
     view: (c) => <>
       <Deco flip />
       <div class="wr-body">
@@ -645,6 +700,8 @@ export function buildSlides(r: WrappedReport): Slide[] {
         <div class="wr-summary">
           {tiles.map(([k, v], i) => <In d={0.4 + 0.1 * i} key={k}><span>{k}</span><b>{v}</b></In>)}
         </div>
+        {won.length > 0 && <In d={1.0} class="wr-awards-list won">{won.map((t) => <span key={t}>{t}</span>)}</In>}
+        <In d={1.1} class="wr-text">{say.bye}</In>
         <In d={1.2} class="wr-actions">
           <button class="wr-btn" disabled={c.busy} onClick={() => c.share("card")}>{c.busy ? "Hazırlanıyor…" : "Hikâye görseli"}</button>
           <button class="wr-btn ghost" disabled={c.busy} onClick={() => c.share("poster")}>Özet görseli</button>
@@ -657,7 +714,7 @@ export function buildSlides(r: WrappedReport): Slide[] {
   return slides;
 }
 
-function Finish({ f, d, who }: { f: WFinish; d: number; who: (k: string) => WPerson | undefined }) {
+function Finish({ f, d, who, line }: { f: WFinish; d: number; who: (k: string) => WPerson | undefined; line?: string | null }) {
   const head = f.kind === "now" ? `Yıl biterken ${f.n} takım arasında` : f.kind === "regular" ? "Normal sezonu bitirdiğin sıra" : `${f.n} takım arasında son sıran`;
   return (
     <In d={d} class={`wr-finish${f.champion ? " champ" : ""}`}>
@@ -674,6 +731,7 @@ function Finish({ f, d, who }: { f: WFinish; d: number; who: (k: string) => WPer
           {f.path.map((p) => <span key={p.round} class={p.result}>{p.round}: {score(p.score)} · {who(p.opp)?.name ?? "?"}</span>)}
         </div>
       )}
+      {line && <p class="say">{line}</p>}
     </In>
   );
 }

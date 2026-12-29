@@ -1,9 +1,10 @@
 // Page navigation that never wraps or squeezes:
-// - wide screens: every page in one row;
-// - narrower: as many as fit, the rest under "Daha fazla" (the button shows the open page's name
-//   when that page is one of the hidden ones);
+// - wide screens: every page in one row, as an icon; its name shows on hover (and to screen readers);
+// - narrower: as many as fit, the rest under a "more" button (it shows the open page's icon when
+//   that page is one of the hidden ones);
 // - phones: one button with the open page's name; it opens a sheet with every page.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { PageIcon } from "./icons";
 import { HOME, hrefOf, plainClick } from "./route";
 
 export type NavPage = { id: string; label: string; desc?: string; special?: boolean };
@@ -29,7 +30,7 @@ export function Nav({ pages: all, active, onOpen }: { pages: NavPage[]; active: 
       setPhone(isPhone);
       if (isPhone) return;
       const ws = [...m.querySelectorAll<HTMLElement>("[data-w]")].map((b) => b.offsetWidth + GAP);
-      // the "more" button reads "Daha fazla", or the open page's name when that page is hidden
+      // the "more" button shows three dots, or the open page's icon when that page is hidden
       const mores = [...m.querySelectorAll<HTMLElement>("[data-more]")].map((b) => b.offsetWidth + GAP);
       const ai = pages.findIndex((p) => p.id === active);
       const labelW = (el.querySelector<HTMLElement>(".nav-label")?.offsetWidth ?? 0) + GAP;
@@ -62,7 +63,9 @@ export function Nav({ pages: all, active, onOpen }: { pages: NavPage[]; active: 
     return () => { document.removeEventListener("keydown", key); document.removeEventListener("click", click); };
   }, [menu]);
 
-  const tabClass = (p: NavPage) => `tab${p.id === active ? " active" : ""}${p.special ? " tab-special" : ""}`;
+  const tabClass = (p: NavPage) => `tab${p.id === active ? " active" : ""}${p.special ? " tab-special" : " tab-icon"}`;
+  /** an icon for a page; the flagged special page keeps its name */
+  const face = (p: NavPage) => (p.special ? p.label : <PageIcon id={p.id} />);
   const shown = phone ? [] : pages.slice(0, fit);
   const hidden = phone ? all : pages.slice(fit);
   const activeHidden = hidden.some((p) => p.id === active);
@@ -72,15 +75,17 @@ export function Nav({ pages: all, active, onOpen }: { pages: NavPage[]; active: 
       <span class="nav-label"><span class="ball" /> Fantasy Basketbol</span>
       {shown.map((p) => (
         <a key={p.id} href={hrefOf(p.id)} class={tabClass(p)} aria-current={p.id === active ? "page" : undefined}
-          onClick={(e) => { if (plainClick(e)) { e.preventDefault(); onOpen(p.id); } }}>{p.label}</a>
+          aria-label={p.label} data-tip={p.special ? undefined : p.label}
+          onClick={(e) => { if (plainClick(e)) { e.preventDefault(); onOpen(p.id); } }}>{face(p)}</a>
       ))}
       {phone ? (
         <button class={`nav-current${cur?.special ? " tab-special" : ""}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>
           <span class="burger" aria-hidden="true" /><span class="nav-current-label">{cur?.label}</span><span class="caret" aria-hidden="true" />
         </button>
       ) : hidden.length > 0 && (
-        <button class={`tab nav-more${activeHidden ? " active" : ""}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          {activeHidden ? cur.label : "Daha fazla"}<span class="caret" aria-hidden="true" />
+        <button class={`tab tab-icon nav-more${activeHidden ? " active" : ""}`} aria-expanded={menu} onClick={() => setMenu(!menu)}
+          aria-label={activeHidden ? `${cur.label} · diğer sayfalar` : "Diğer sayfalar"} data-tip={menu ? undefined : activeHidden ? cur.label : "Diğer sayfalar"}>
+          <PageIcon id={activeHidden ? cur.id : "more"} /><span class="caret" aria-hidden="true" />
         </button>
       )}
       {menu && (
@@ -92,7 +97,7 @@ export function Nav({ pages: all, active, onOpen }: { pages: NavPage[]; active: 
               <a key={p.id} role="menuitem" href={hrefOf(p.id)} class={`nav-item${p.id === active ? " active" : ""}${p.special ? " special" : ""}`}
                 aria-current={p.id === active ? "page" : undefined}
                 onClick={(e) => { if (plainClick(e)) { e.preventDefault(); setMenu(false); onOpen(p.id); } }}>
-                <b>{p.label}</b>
+                <b><PageIcon id={p.id} size={20} />{p.label}</b>
                 {phone && p.desc && <span>{p.desc}</span>}
               </a>
             ))}
@@ -101,8 +106,8 @@ export function Nav({ pages: all, active, onOpen }: { pages: NavPage[]; active: 
       )}
       {/* hidden copy for measuring */}
       <div ref={measure} class="nav-measure" aria-hidden="true">
-        {pages.map((p) => <span key={p.id} data-w class={tabClass(p)}>{p.label}</span>)}
-        {["Daha fazla", ...pages.map((p) => p.label)].map((t, i) => <span key={i} data-more class="tab nav-more active">{t}<span class="caret" /></span>)}
+        {pages.map((p) => <span key={p.id} data-w class={tabClass(p)}>{face(p)}</span>)}
+        {["more", ...pages.map((p) => p.id)].map((id, i) => <span key={i} data-more class="tab tab-icon nav-more active"><PageIcon id={id} /><span class="caret" /></span>)}
       </div>
     </nav>
   );

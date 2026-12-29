@@ -27,6 +27,10 @@ SITE_URL="${SITE_URL%/}"
 echo "$SITE_URL" > .vercel/site-url
 export SITE_URL
 
+# Hafta içinde bırakılan oyuncuların eksik kutu skorları ("Hamle Etkisi" sayfası için). Senkron sırasında
+# zaten okunur; burada yalnızca eksik kalan tamamlanır. Okunamazsa yayın durmaz, sayfa eksiği kendisi yazar.
+.venv/bin/python -m backend.gamelogs || echo "Uyarı: bazı maç kayıtları okunamadı; Hamle Etkisi sayfası eksik günleri gösterecek."
+
 echo "Site derleniyor…"
 rm -rf .vercel/output
 mkdir -p .vercel/output

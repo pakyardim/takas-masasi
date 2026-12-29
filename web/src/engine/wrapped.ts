@@ -8,6 +8,8 @@
 //   players   the stored days of those matchups. Old seasons store no days for their playoff
 //             weeks, so there players are counted through the regular season only.
 //   moves     transactions dated in the year
+//   awards    the league's "… of the year": every team of the year measured on one number each
+//             (how badly it loses its categories, what the schedule gave it, what its moves won ...)
 // A team is followed from season to season by its manager (matchTeams). Player values use the
 // yardstick of the Draft and Transfers pages: z-score above replacement, each season its own.
 
@@ -15,6 +17,7 @@ import type { Res, Score, StatLine } from "../types";
 import { cmpKey, movesReport, tsKey, Valuer } from "./analysis";
 import { addLines, headToHead, INACTIVE_SLOTS, teamWeekTotals } from "./core";
 import { cleanManager, seasonLabel, type LeagueData, type RawTx } from "./data";
+import { noMoves } from "./nomoves";
 import { playoffs } from "./playoffs";
 import { Context, luck, positionHistory, todayET } from "./rankings";
 
@@ -107,6 +110,8 @@ export interface WrappedReport {
   league: WPeer[];
   /** the seasons the year touches (a team that played fewer joined or left in between) */
   league_seasons: string[];
+  /** the league's "… of the year" (the same for every team of the league) */
+  awards: WAward[];
   /** where this team stands among them */
   ranks: {
     /** by the MVP's value, the most used player's games, the best game's value, the best arrival's value */
@@ -117,6 +122,25 @@ export interface WrappedReport {
     totals: Record<string, WRank | null>;
   };
 }
+
+/** The league's "… of the year", each measured on one number:
+ *    dolsuz   loses its categories by the widest margin (mean relative gap of the categories lost)
+ *    kasap    wins its categories by the widest margin
+ *    aglak    loses its categories by the narrowest margin
+ *    balli    the schedule gave it the most wins (matchup luck); bahtsiz: took the most away
+ *    essek    leaves the most points on its bench per matchup (the dumb one)
+ *    amele    plays the most games per matchup in active slots (the workhorse)
+ *    hoca     its moves during the week won the most categories (the "Hamle Etkisi" page's
+ *             number, over the year's regular-season weeks)
+ *    tursucu  adds the fewest players per matchup
+ *    kazikci  came out of its trades the furthest ahead (value got minus value given) */
+export type WAwardId = "dolsuz" | "kasap" | "aglak" | "balli" | "bahtsiz" | "essek" | "amele" | "hoca" | "tursucu" | "kazikci";
+/** A category of one matchup, as the example behind an award. */
+export interface WAwardCat extends WCat { opp: string; season: string; round: string }
+/** value: the award's number; n: what it rests on (categories lost or won, weeks, games, adds, trades) */
+export interface WAwardRow { person: string; value: number; n: number; cat?: WAwardCat }
+/** rows: every team in the running, the winner first */
+export interface WAward { id: WAwardId; rows: WAwardRow[] }
 
 /** One player of a team, cut short. */
 export interface WPeerPlayer { player: string; name: string; games: number; minutes: number; value: number; pts: number }
@@ -264,9 +288,27 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
     players: {}, seasons: [], matches: 0, totals: {}, active: { games: 0, minutes: 0, pts: 0 }, bench: { games: 0, pts: 0, best: null }, best: null, arrivals: [],
   });
 
+  // what the awards add up, team by team
+  interface Tally {
+    lost: number; lostGap: number; won: number; wonGap: number;
+    closest: WAwardCat | null; widestLoss: WAwardCat | null; widestWin: WAwardCat | null;
+    luck: number; luckWeeks: number; moves: number; moveWeeks: number; dayMatches: number;
+  }
+  const tallies: Record<string, Tally> = {};
+  const tallyOf = (who: string): Tally => (tallies[who] ??= {
+    lost: 0, lostGap: 0, won: 0, wonGap: 0, closest: null, widestLoss: null, widestWin: null, luck: 0, luckWeeks: 0, moves: 0, moveWeeks: 0, dayMatches: 0,
+  });
+
   for (const d of parts) {
     const map = personOf.get(d)!;
     const season = label(d), lg = d.engineLeague(), ctx = new Context(d, today), v = new Valuer(d);
+    const lk = luck(d, today);
+    // what each team's own moves won it, week by week (the "Hamle Etkisi" page)
+    let movesWon: Record<string, Record<number, number>> = {};
+    try {
+      const nm = noMoves(d, today);
+      if (nm.available) movesWon = Object.fromEntries(nm.teams.map((x) => [x.team, x.byWeek]));
+    } catch { movesWon = {}; }
     const catLabel = Object.fromEntries(d.categories.map((c) => [c.key, c.label]));
     const datesOf = (w: number) => d.store.weeks[String(w)]?.dates ?? [];
     const lastOf = (ws: number[]) => ws.flatMap(datesOf).sort().pop();
@@ -351,11 +393,8 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
       sq.totals = addLines([sq.totals, ...regular.map((w) => weekTotalsOf(w)[t] ?? {}), ...gameTotals.values()]);
       const withDays = games.filter((g) => g.weeks.flatMap(datesOf).some((x) => x in d.store.days));
       const moves = arrive(t, playDays(t, [...regular, ...withDays.flatMap((g) => g.weeks)], sq), sq);
-      if (!isMe) continue;
-      drops += moves.drops; trades += moves.trades;
-      daysMissing += games.length - withDays.length;
 
-      // ---- this team's matchups, category by category
+      // ---- the team's matchups, category by category (every team's: the awards compare them)
       const own: WMatch[] = [];
       for (const w of regular) {
         const dates = datesOf(w);
@@ -379,6 +418,32 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
           cats: g.categories!.map((c) => ({ key: c.key, label: catLabel[c.key] ?? c.key, mine: flip ? c.b : c.a, theirs: flip ? c.a : c.b, result: flip ? FLIP[c.result] : c.result })),
         });
       }
+      // ---- what the awards add up
+      const ty = tallyOf(who);
+      ty.dayMatches += regular.length + withDays.length;
+      for (const m of own) for (const c of m.cats) {
+        const g = gap(c);
+        if (!Number.isFinite(g) || c.result === "T") continue;
+        const ex: WAwardCat = { ...c, opp: m.opp, season: m.season, round: m.round };
+        if (c.result === "L") {
+          ty.lost += 1; ty.lostGap += g;
+          if (!ty.closest || g < gap(ty.closest)) ty.closest = ex;
+          if (!ty.widestLoss || g > gap(ty.widestLoss)) ty.widestLoss = ex;
+        } else {
+          ty.won += 1; ty.wonGap += g;
+          if (!ty.widestWin || g > gap(ty.widestWin)) ty.widestWin = ex;
+        }
+      }
+      for (const w of regular) {
+        const row = lk.byWeek[w]?.find((r) => r.team === t);
+        if (row) { ty.luck += row.luck; ty.luckWeeks += 1; }
+        const net = movesWon[t]?.[w];
+        if (net != null) { ty.moves += net; ty.moveWeeks += 1; }
+      }
+      if (!isMe) continue;
+      drops += moves.drops; trades += moves.trades;
+      daysMissing += games.length - withDays.length;
+
       if (own.length) {
         matches.push(...own);
         seasonRows.push({ season, team: t, name: d.base.teams.find((x) => x.id === t)?.name ?? t, matches: own.length });
@@ -406,7 +471,6 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
       }
 
       // ---- luck over the regular-season weeks of the year
-      const lk = luck(d, today);
       for (const w of regular) {
         const row = lk.byWeek[w]?.find((r) => r.team === t);
         if (!row) continue;
@@ -535,6 +599,41 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
   // the league's: the widest gap between what the two sides got
   const leagueTrade = first(yearTrades.map((t, i) => ({ t, i })).filter(({ t }) => t.sides.length > 1), (a, b) => spread(b.t) - spread(a.t) || a.i - b.i)?.i ?? null;
 
+  // ---- the league's "… of the year": teams with at least a third of the busiest team's matchups
+  // (a team that played only one of the year's two half seasons is in, a few stray weeks are not)
+  const most = Math.max(0, ...league.map((p) => p.matches));
+  const running = league.filter((p) => p.matches >= Math.max(2, most / 3));
+  const award = (id: WAwardId, row: (p: WPeer, ty: Tally) => WAwardRow | null, bigFirst = true): WAward | null => {
+    const rows = running.flatMap((p) => { const x = row(p, tallyOf(p.person)); return x ? [x] : []; })
+      .sort((a, b) => (bigFirst ? b.value - a.value : a.value - b.value) || (a.person < b.person ? -1 : 1));
+    return rows.length >= 2 ? { id, rows } : null;
+  };
+  const tradeGain: Record<string, { value: number; n: number }> = {};
+  for (const t of yearTrades) {
+    if (t.sides.length < 2) continue;
+    for (const x of t.sides) {
+      const others = t.sides.filter((y) => y !== x);
+      const g = (tradeGain[x.person] ??= { value: 0, n: 0 });
+      g.value += x.value - others.reduce((a, y) => a + y.value, 0) / others.length;
+      g.n += 1;
+    }
+  }
+  const awards = [
+    award("dolsuz", (p, ty) => (ty.lost >= 5 ? { person: p.person, value: ty.lostGap / ty.lost, n: ty.lost, cat: ty.widestLoss ?? undefined } : null)),
+    award("kasap", (p, ty) => (ty.won >= 5 ? { person: p.person, value: ty.wonGap / ty.won, n: ty.won, cat: ty.widestWin ?? undefined } : null)),
+    award("aglak", (p, ty) => (ty.lost >= 5 ? { person: p.person, value: ty.lostGap / ty.lost, n: ty.lost, cat: ty.closest ?? undefined } : null), false),
+    award("balli", (p, ty) => (ty.luckWeeks ? { person: p.person, value: ty.luck, n: ty.luckWeeks } : null)),
+    award("bahtsiz", (p, ty) => (ty.luckWeeks ? { person: p.person, value: ty.luck, n: ty.luckWeeks } : null), false),
+    award("essek", (p, ty) => (ty.dayMatches ? { person: p.person, value: squadOf(p.person).bench.pts / ty.dayMatches, n: squadOf(p.person).bench.pts } : null)),
+    award("amele", (p, ty) => (ty.dayMatches ? { person: p.person, value: squadOf(p.person).active.games / ty.dayMatches, n: squadOf(p.person).active.games } : null)),
+    award("hoca", (p, ty) => (ty.moveWeeks ? { person: p.person, value: ty.moves, n: addsBy[p.person] ?? 0 } : null)),
+    award("tursucu", (p) => ({ person: p.person, value: (addsBy[p.person] ?? 0) / p.matches, n: addsBy[p.person] ?? 0 }), false),
+    award("kazikci", (p) => (tradeGain[p.person] ? { person: p.person, value: tradeGain[p.person].value, n: tradeGain[p.person].n } : null)),
+  ].filter((a): a is WAward => !!a)
+    // an award nobody stands out for is not given: the luckiest has to be lucky, the best mover has to have won something
+    .filter((a) => !(a.id === "balli" && a.rows[0].value <= 0) && !(a.id === "bahtsiz" && a.rows[0].value >= 0)
+      && !(a.id === "essek" && a.rows[0].value <= 0) && !(a.id === "hoca" && a.rows[0].value <= 0) && !(a.id === "kazikci" && a.rows[0].value <= 0.05));
+
   const current = Object.values(persons).filter((p) => p.key.startsWith("p:"));
   const mineAdds = addsBy[me] ?? 0;
   const topArrivals = arrivals.filter((a) => a.games > 0).sort((a, b) => b.value - a.value || b.games - a.games);
@@ -562,6 +661,7 @@ export function wrapped(seasons: LeagueData[], team: string, year: number, today
     luck: luckWeeks ? { value: luckSum, weeks: luckWeeks, sweeps } : null,
     persons,
     trades: yearTrades, my_trade: myTrade, league_trade: leagueTrade,
+    awards,
     league, league_seasons: parts.map(label).filter((x) => league.some((p) => p.seasons.includes(x))), ranks,
   };
 }

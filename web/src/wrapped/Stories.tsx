@@ -4,6 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { makeShare, ShareModal, type Share } from "../ShareModal";
+import { music, type Track } from "./music";
 
 export type ShareKind = "card" | "poster";
 export interface Controls { share: (kind: ShareKind) => void; restart: () => void; busy: boolean }
@@ -15,13 +16,30 @@ export interface Slide {
   theme: string;
   /** how long it plays */
   ms: number;
+  /** the music it asks for, most wanted first: moods (music.ts); its own id and "genel" are added */
+  music?: string[];
   view: (c: Controls) => ComponentChildren;
 }
 
 const HOLD_MS = 220;
+const PHONE = "(max-width: 600px)";      // where the story fills the screen (wrapped.css)
 
-export function Stories({ slides, start = 0, title, name, make, onClose }: {
+/** Colour what the browser draws around the page (status bar, toolbars) like the story, so the
+ *  screen reads as one picture; null puts the page's own colour back. Browsers take it from the
+ *  theme-color tag, newer Safari from the page's background. */
+function tint(color: string | null) {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    meta.dataset.page ??= meta.content;
+    meta.content = color ?? meta.dataset.page;
+  }
+  document.documentElement.style.backgroundColor = color ?? "";
+}
+
+export function Stories({ slides, tracks, start = 0, title, name, make, onClose }: {
   slides: Slide[]; start?: number; title: string; name: string;
+  /** each story's track (music.ts); empty when the league has no music files */
+  tracks?: (Track | null)[];
   make: (kind: ShareKind) => Promise<HTMLCanvasElement>; onClose: () => void;
 }) {
   const last = slides.length - 1;
@@ -32,7 +50,10 @@ export function Stories({ slides, start = 0, title, name, make, onClose }: {
   const [hidden, setHidden] = useState(document.hidden);
   const [share, setShare] = useState<Share | null>(null);
   const [busy, setBusy] = useState(false);
+  const [muted, setMuted] = useState(music.muted);
+  const hasMusic = !!tracks?.some(Boolean);
   const frame = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const press = useRef<{ t: number; x: number; y: number; timer: number } | null>(null);
   const shareOpen = useRef(false);
   shareOpen.current = !!share;
@@ -63,6 +84,28 @@ export function Stories({ slides, start = 0, title, name, make, onClose }: {
       before?.focus?.();
     };
   }, []);
+
+  // the browser's bars take the colour of the story's top edge (the first colour of its background)
+  useEffect(() => {
+    const el = frame.current;
+    const bg = el && matchMedia(PHONE).matches ? getComputedStyle(el).getPropertyValue("--bg") : "";
+    tint(bg.match(/#[0-9a-f]{3,8}\b/i)?.[0] ?? "#0b0418");
+  }, [at.i]);
+  // phones whose browser can hide its bars (Android; iPhones cannot) show the stories full screen
+  useEffect(() => {
+    const el = overlay.current;
+    if (el?.requestFullscreen && matchMedia(PHONE).matches) el.requestFullscreen({ navigationUI: "hide" }).catch(() => { /* not allowed: stay as is */ });
+    return () => {
+      tint(null);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+
+  // music: the story's track; it stops with the pause button, in a background tab and on closing
+  useEffect(() => { music.play(tracks?.[at.i] ?? null); }, [at.i, tracks]);
+  useEffect(() => { music.hold(paused || hidden); }, [paused, hidden]);
+  useEffect(() => () => music.stop(), []);
+  const toggleSound = () => { music.setMuted(!muted); setMuted(!muted); };
 
   const onControl = (e: Event) => !!(e.target as HTMLElement).closest("button, a, select, input, [data-nonav]");
   const down = (e: PointerEvent) => {
@@ -104,7 +147,7 @@ export function Stories({ slides, start = 0, title, name, make, onClose }: {
   const stopped = held || paused || hidden || busy || !!share;
   const controls: Controls = { share: doShare, restart: () => go(0), busy };
   return (
-    <div class="wr-overlay" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={overlay} class="wr-overlay" role="dialog" aria-modal="true" aria-label={title}>
       <div class="wr-stage">
         <button class="wr-side prev" aria-label="Önceki" onClick={prev} disabled={at.i === 0}>‹</button>
         <div ref={frame} tabIndex={-1} class={`wr-frame t-${slide.theme}${stopped ? " paused" : ""}${held ? " held" : ""}`}
@@ -119,6 +162,14 @@ export function Stories({ slides, start = 0, title, name, make, onClose }: {
           <div class="wr-head">
             <span class="wr-brand">takas<span>masası</span></span>
             <span class="wr-count">{at.i + 1}/{slides.length}</span>
+            {hasMusic && (
+              <button class="wr-icon" aria-label={muted ? "Sesi aç" : "Sesi kapat"} aria-pressed={!muted} onClick={toggleSound}>
+                <svg viewBox="0 0 24 24" width="55%" height="55%" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z" fill="currentColor" />
+                  {muted ? <><path d="M16 9.5l5 5" /><path d="M21 9.5l-5 5" /></> : <><path d="M15.5 9a4 4 0 0 1 0 6" /><path d="M18 6.5a7.5 7.5 0 0 1 0 11" /></>}
+                </svg>
+              </button>
+            )}
             <button class="wr-icon" aria-label={paused ? "Devam et" : "Durdur"} onClick={() => setPaused((p) => !p)}>{paused ? "▶" : "❚❚"}</button>
             <button class="wr-icon" aria-label="Kapat" onClick={onClose}>✕</button>
           </div>

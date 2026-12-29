@@ -30,7 +30,12 @@ body {
 a { color: var(--link); text-decoration: none; }
 
 /* ---------- header + nav ---------- */
-header { background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+header { background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; }
+/* Opened from the home screen (no browser bars) the page starts under the phone's status bar,
+   whose text is white: a brand-coloured strip sits behind it and the page keeps clear of the
+   notch. In a browser these insets are 0 and nothing changes. */
+body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+body::before { content: ""; position: fixed; z-index: 6; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--brand); }
 .topbar { max-width: 1240px; margin: 0 auto; padding: 14px 20px 6px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
 a.brand-name { text-decoration: none; }
 .brand-name { font-size: 24px; font-weight: 900; letter-spacing: -0.03em; color: var(--brand); font-style: italic; }
@@ -46,6 +51,18 @@ nav { max-width: 1240px; margin: 0 auto; padding: 0 20px 6px; display: flex; ali
 .tab.tab-special { margin-right: 6px; padding: 5px 14px; border-radius: 9999px; color: #fff; font-weight: 800; background: linear-gradient(90deg, var(--brand), #a100ff); }
 .tab.tab-special:hover { color: #fff; filter: brightness(1.12); }
 .tab.tab-special.active { color: #fff; box-shadow: inset 0 0 0 2px #c6ff3d; }
+/* pages as icons: the name appears under the icon on hover or keyboard focus */
+.page-icon { flex: none; display: block; }
+.tab.tab-icon { position: relative; padding: 7px 9px; border-radius: 10px; }
+.tab.tab-icon:hover { background: var(--panel); }
+.tab.tab-icon.active { background: var(--sel); color: var(--brand); }
+.tab.tab-icon[data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 30;
+  background: var(--text); color: #fff; font-size: 12px; line-height: 16px; font-weight: 700; padding: 4px 9px; border-radius: 6px; white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity .08s; }
+.tab.tab-icon[data-tip]:hover::after, .tab.tab-icon[data-tip]:focus-visible::after { opacity: 1; }
+.nav-item b { display: flex; align-items: center; gap: 10px; }
+.nav-item .page-icon { color: var(--muted); }
+.nav-item.active .page-icon { color: var(--brand); }
 #league-name { max-width: 1240px; margin: 0 auto; padding: 14px 20px 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
 
 /* pages that do not fit: "Daha fazla" menu; phones: one button and a sheet (Nav.tsx) */
@@ -67,7 +84,7 @@ nav { max-width: 1240px; margin: 0 auto; padding: 0 20px 6px; display: flex; ali
   header { display: grid; grid-template-columns: auto 1fr; align-items: center; }
   .topbar { padding: 10px 0 8px 14px; margin: 0; }
   .brand-name { font-size: 20px; }
-  nav { padding: 0 14px 0 8px; margin: 0; justify-content: flex-end; min-width: 0; position: static; }
+  nav { padding: 7px 14px 7px 8px; margin: 0; justify-content: flex-end; min-width: 0; position: static; }
   nav .nav-label { display: none; }
   #league-name { padding: 12px 14px 0; font-size: 12px; gap: 8px 10px; }
   #league-name > span { flex-basis: 100%; }
@@ -440,4 +457,45 @@ td.loss .pl-name { color: var(--muted); }
   .home-games { grid-template-columns: 1fr; }
   .home-me { padding: 12px 14px; }
   .home-fact .v { font-size: 20px; line-height: 26px; }
+}
+
+
+/* ---------- effect of the moves ---------- */
+.vs-table th.nm-week button { font-weight: 800; padding: 2px 7px; border-radius: 9999px; }
+.vs-table th.nm-week.on button { background: var(--brand); color: #fff; text-decoration: none; }
+.vs-table td.nm-on { box-shadow: inset 0 0 0 2px var(--brand); }
+.nm-games { display: flex; flex-direction: column; gap: 8px; }
+.nm-game { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0 12px; }
+.nm-game[open] { padding-bottom: 12px; }
+.nm-game.flip { border-color: var(--flip-line); }
+.nm-game > summary { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto minmax(0, 1fr) 150px; gap: 4px 10px; align-items: center; padding: 10px 0; margin: 0; color: var(--text); font-weight: 400; }
+.nm-game > summary::-webkit-details-marker { display: none; }
+.nm-game > summary::before { content: "▸"; color: var(--faded); font-size: 13px; }
+.nm-game[open] > summary::before { content: "▾"; }
+.nm-game.flip > summary .nm-tag { color: #8a6500; font-weight: 800; }
+.nm-team { display: flex; align-items: center; min-width: 0; font-weight: 700; }
+.nm-team.r { justify-content: flex-end; }
+.nm-team.r .tname { flex-direction: row-reverse; }
+.nm-team .tname { min-width: 0; max-width: 100%; }
+.nm-team .tname > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-score { white-space: nowrap; font-variant-numeric: tabular-nums; background: var(--panel); border-radius: 8px; padding: 3px 10px; }
+.nm-score b { font-size: 16px; font-weight: 900; }
+.nm-score .nm-new { color: var(--brand); }
+.nm-arrow { color: var(--faded); margin: 0 6px; }
+.nm-tag { font-size: 12px; color: var(--muted); text-align: right; }
+.nm-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.nm-side { background: var(--panel); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.nm-side-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 4px; }
+.nm-row { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.nm-row .k { font-size: 12px; font-weight: 700; color: var(--muted); }
+.nm-row .v { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.nm-p { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-width: 0; }
+.nm-how { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 19px; color: var(--muted); }
+.nm-how b { color: var(--text); }
+.warn code { font-size: 12px; }
+@media (max-width: 760px) {
+  .nm-game > summary { grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1fr); }
+  .nm-game > summary .nm-score { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  .nm-game > summary .nm-tag { grid-column: 1 / -1; grid-row: 3; text-align: center; }
+  .nm-sides { grid-template-columns: 1fr; }
 }

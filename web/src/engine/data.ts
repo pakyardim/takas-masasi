@@ -26,6 +26,9 @@ export interface RawStore {
   pool?: Record<string, StatLine>;
   prev_season?: { season: string; averages: Record<string, StatLine>; synced_at?: string };
   lineup_now?: Record<string, { player: string; slot: string }[]>;
+  /** box scores of players dropped during a week, from their game logs (backend/gamelogs.py):
+   *  only the days the "Hamle Etkisi" page asks for; null = he did not play that day */
+  gamelogs?: Record<string, { at?: string; days: Record<string, StatLine | null> }>;
   logos?: Record<string, { url: string; file: string; v: string }>;
   /** Yahoo's standings page as it was read (old seasons: the final table) */
   yahoo_standings?: { team: string; rank: number; record?: [number, number, number] }[];

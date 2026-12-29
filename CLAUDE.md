@@ -16,9 +16,9 @@ Her yeni sayfa ve her yeni kart ya da tablo bölümü, **görsel çıkarma seçe
 3. Görsel, sayfa verisi yüklenmeden önce ya da veri yokken çalışmamalı; düğme yalnızca veri varken görünür.
 4. Bir kart ya da bölüm sayfada çok küçük bir ayrıntıysa, o bölümü kapsayan sayfanın görseline ekle. Yeni bir sayfa oluştururken görsel yoksa bunu kullanıcıya açıkça söyle.
 
-Mevcut görseller: lig özeti (Ana Sayfa), takas (Takas Analizi), herkese karşı (Ya Olsaydı?), senaryo (Ya Olsaydı?), fikstür şansı, güç sıralaması, puan durumu, playoff (eşleşme ağacı, sıralama maçları, son sıralama, seçili maçın kategorileri; playoff başlamadıysa playoff yarışı), playoff geçmişi (Playoff'taki kart), kategori liderleri (oyuncular ve menajerler, iki ayrı görsel), draft, transfer, sakatlıklar, oyuncu ve takım profili (isme tıklayınca açılan pencere), kim kimi yenerdi (puan durumu görselinin içinde), tüm sezonlar (Puan Durumu'ndaki kart), 2026 Paketlenmiş (özet görseli ve son hikâyedeki 1080×1920 hikâye görseli).
+Mevcut görseller: lig özeti (Ana Sayfa), takas (Takas Analizi), herkese karşı (Ya Olsaydı?), senaryo (Ya Olsaydı?), fikstür şansı, hamle etkisi (sezon tabloları ve seçili haftanın skorları), güç sıralaması, puan durumu, playoff (eşleşme ağacı, sıralama maçları, son sıralama, seçili maçın kategorileri; playoff başlamadıysa playoff yarışı), playoff geçmişi (Playoff'taki kart), kategori liderleri (oyuncular ve menajerler, iki ayrı görsel), draft, transfer, sakatlıklar, oyuncu ve takım profili (isme tıklayınca açılan pencere), kim kimi yenerdi (puan durumu görselinin içinde), tüm sezonlar (Puan Durumu'ndaki kart), 2026 Paketlenmiş (özet görseli, içinde "Ligin ödülleri" tablosuyla, ve son hikâyedeki 1080×1920 hikâye görseli).
 
-Yeni sayfa: `web/src/pages.json` dosyasına ekle (adres, menüdeki ad, bağlantı önizlemesi açıklaması) ve bileşeni `app.tsx` içindeki `VIEWS` listesine koy. Adres, sayfa başına HTML, önizleme görseli ve Vercel yönlendirmesi bu listeden üretilir. Bayraklı bir sayfa `pages.json` dosyasına girmez (metni bayrak kapalıyken derlemeye girerdi); `app.tsx` ve `web/scripts/pages.mjs` içinde bayrakla eklenir.
+Yeni sayfa: `web/src/pages.json` dosyasına ekle (adres, menüdeki ad, bağlantı önizlemesi açıklaması), bileşeni `app.tsx` içindeki `VIEWS` listesine koy ve menü ikonunu `web/src/icons.tsx` içine ekle (menü sayfaları ikonla gösterir). Adres, sayfa başına HTML, önizleme görseli ve Vercel yönlendirmesi bu listeden üretilir. Bayraklı bir sayfa `pages.json` dosyasına girmez (metni bayrak kapalıyken derlemeye girerdi); `app.tsx` ve `web/scripts/pages.mjs` içinde bayrakla eklenir.
 
 Bayraklı özellikler (`web/src/flags.ts`, ör. 2026 Paketlenmiş): bayrak kapalıyken kodu derlenmiş siteye girmemeli. Sekme `app.tsx` içinde bayrağın içindeki dinamik `import()` ile yüklenir; değişiklikten sonra bayraksız derleyip `web/dist` içinde sekmenin metinlerini ara.
 
@@ -33,6 +33,7 @@ Eski sezonlar: üstteki sezon seçici bütün sayfaları seçilen sezona çeviri
 
 - Uygulama yalnızca istatistik gösterir. Yapay zekâ yorumu, tahmin, kazanma olasılığı ya da "şunu al" tipi öneri eklenmez. Sebebi: tahmin rakibe karşı hamle planlamayı kolaylaştırır.
 - Hesaplama tarayıcıda yapılır (`web/src/engine/`). Sunucu yoktur.
+- 2026 Paketlenmiş'in dili sataşmalıdır: arkadaş arasında oynanan bir oyun, hikâyeler de öyle konuşur (mizah, kudurtma; Twitter ağzı: "king", "kingo", "yarma king" gibi tepkiler; anlatıcı "ben" yerine "bizziko" der). Yeni bir hikâye satırı `web/src/wrapped/banter.ts` içine yazılır, rapordaki bir sayıya bağlı olur ve yine tahmin ya da öneri içermez. Diğer sayfalar düz ve nötr kalır.
 
 ## Kontroller (commit öncesi)
 

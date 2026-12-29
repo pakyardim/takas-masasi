@@ -11,6 +11,7 @@ import { Injuries } from "./tabs/Injuries";
 import { Playoffs } from "./tabs/Playoffs";
 import { Leaders } from "./tabs/Leaders";
 import { Fixture } from "./tabs/Fixture";
+import { NoMoves } from "./tabs/NoMoves";
 import { WhatIf } from "./tabs/WhatIf";
 import { Home } from "./tabs/Home";
 import { WRAPPED, WRAPPED_YEAR } from "./flags";
@@ -30,7 +31,7 @@ function WrappedTab() {
 }
 
 const VIEWS: Record<string, ComponentType> = {
-  home: Home, trade: Trade, whatif: WhatIf, fixture: Fixture, power: Power, standings: Standings,
+  home: Home, trade: Trade, whatif: WhatIf, fixture: Fixture, nomoves: NoMoves, power: Power, standings: Standings,
   playoffs: Playoffs, leaders: Leaders, injuries: Injuries, draft: Draft, moves: Moves,
 };
 // pages.json is shared with the build (one HTML file per page, with its own link preview)
